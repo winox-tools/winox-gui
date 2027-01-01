@@ -49,7 +49,8 @@ jobs:
             $notes = gh release view $last.tagName --repo $env:GITHUB_REPOSITORY --json body --jq .body | Out-String
             if ($LASTEXITCODE -ne 0) { throw 'Could not read the previous GUI release' }
             if ($notes -match '<!-- winox-gui: ([a-f0-9]{40}) -->') { $oldGui = $Matches[1] }
-            if ($notes -match '<!-- winox-cli: ([a-f0-9]{40}) -->') { $oldCli = $Matches[1] }
+            $oldCli = git -C utility rev-parse "refs/tags/$($last.tagName)^{commit}"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the CLI release tag' }
           }
           Push-Location gui
           try {
