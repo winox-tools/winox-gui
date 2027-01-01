@@ -57,7 +57,9 @@
         ctx.restore();
       }
     }
-    for (const { x, y, w, headerHeight, path, start, size } of layout.groups) {
+    for (const { x, y, w, h, headerHeight, path, start, size } of layout.groups) {
+      ctx.strokeStyle = '#454440';
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       ctx.fillStyle = '#ddd5c8';
       ctx.save();
       ctx.beginPath();
