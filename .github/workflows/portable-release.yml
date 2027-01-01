@@ -73,6 +73,10 @@ jobs:
           "WINOX_GUI_VERSION=$version" >> $env:GITHUB_ENV
           'build=true' >> $env:GITHUB_OUTPUT
 
+      - name: Update the Rust toolchain
+        if: steps.impact.outputs.build == 'true'
+        run: rustup update stable --no-self-update
+
       - name: Build and test the CLI
         if: steps.impact.outputs.build == 'true'
         working-directory: utility
