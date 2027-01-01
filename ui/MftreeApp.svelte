@@ -8,7 +8,7 @@
 
   const workspace = new Workspace();
   const dialogs = new Dialogs();
-  const disks = new Disks(workspace);
+  const disks = new Disks(workspace, dialogs);
 
   onMount(() =>
     workspace.mount(({ drives, systemDrive }) => {

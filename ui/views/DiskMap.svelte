@@ -3,7 +3,7 @@
   import { layoutDiskMap } from '../model/disk-map.js';
   import { basename, bytes, number } from '../format.js';
 
-  let { scope, summary, busy, atRoot, selectedPath, selectTile } = $props();
+  let { scope, summary, busy, atRoot, selectedPath, selectTile, contextMenu } = $props();
   let canvas = $state();
   let width = $state(0);
   let height = $state(0);
@@ -148,6 +148,10 @@
       onpointermove={updateHover}
       onpointerleave={clearHover}
       onclick={openAt}
+      oncontextmenu={(event) => {
+        const { group, index } = locate(event);
+        void contextMenu(event, group?.path ?? scope.tiles[index]?.row?.path);
+      }}
       onkeydown={navigate}
     ></canvas>
     {#if highlighted}

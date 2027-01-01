@@ -1,5 +1,6 @@
 import { t } from '../i18n.svelte.js';
 import { basename, number } from '../format.js';
+import { winox } from '../model/winox.js';
 
 const pageSize = 300;
 
@@ -45,8 +46,11 @@ export class Disks {
       : this.drive + ' · ' + t('resultCount', { count: number.format(this.rows.length) }),
   );
 
-  constructor(workspace) {
+  #menuOpen = false;
+
+  constructor(workspace, dialogs) {
     this.workspace = workspace;
+    this.dialogs = dialogs;
   }
 
   chooseDrive(drive) {
@@ -119,6 +123,40 @@ export class Disks {
 
   showMore() {
     this.limit += pageSize;
+  }
+
+  async contextMenu(event, path) {
+    event.preventDefault();
+    if (!path || this.workspace.busy || this.#menuOpen) return;
+
+    this.#menuOpen = true;
+    this.selectedPath = path;
+    try {
+      const operation = await winox.fileMenu(path);
+      if (!operation) return;
+      let name;
+      if (operation === 'rename') {
+        name = await this.dialogs.askText('rename', basename(path));
+        if (!name || name === basename(path)) return;
+      } else if (operation === 'recycle') {
+        const accepted = await this.dialogs.ask('recycle', 'recyclePrompt', 'recycle', { name: basename(path) });
+        if (!accepted) return;
+      }
+
+      let changed = false;
+      const folder = this.scope?.path;
+      await this.workspace.run({ action: 'disk_file', operation, path, name }, (result) => {
+        changed = result;
+      });
+      if (changed) {
+        this.setVolume(null);
+        if (await this.scan() && folder && !this.isRootPath(folder)) await this.openFolder(folder);
+      }
+    } catch (error) {
+      this.workspace.showError(error);
+    } finally {
+      this.#menuOpen = false;
+    }
   }
 
   async selectTile(row, parent) {

@@ -1,4 +1,4 @@
-import { t } from '../i18n.svelte.js';
+import { getLanguage, t } from '../i18n.svelte.js';
 function tauri() {
   const bridge = window.__TAURI__;
   if (!bridge) {
@@ -13,7 +13,15 @@ export const winox = {
   },
 
   execute(action) {
+    if (action.action === 'disk_file') {
+      const { operation, path, name } = action;
+      return tauri().core.invoke('disk_file_action', { action: operation, path, name });
+    }
     return tauri().core.invoke('execute', { action });
+  },
+
+  fileMenu(path) {
+    return tauri().core.invoke('show_file_context_menu', { path, language: getLanguage() });
   },
 
   applicationIcons() {

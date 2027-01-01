@@ -4080,6 +4080,7 @@ dependencies = [
  "tauri",
  "tauri-plugin-single-instance",
  "tempfile",
+ "windows",
  "windows-sys 0.61.2",
  "winox-gui",
 ]

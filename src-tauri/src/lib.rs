@@ -3,6 +3,8 @@ extern crate winox_core as winox_gui;
 mod app_icons;
 #[path = "../../src/backend.rs"]
 mod backend;
+mod disk_files;
+mod shell_menu;
 #[path = "../../src/volume_tree.rs"]
 mod volume_tree;
 
@@ -383,7 +385,12 @@ pub fn run(context: tauri::Context<tauri::Wry>, product: Product) -> tauri::Resu
         .manage(Shared::default())
         .manage(product);
     let builder = match product {
-        Product::Mftree => builder.invoke_handler(tauri::generate_handler![initialize, execute]),
+        Product::Mftree => builder.invoke_handler(tauri::generate_handler![
+            initialize,
+            execute,
+            disk_files::show_file_context_menu,
+            disk_files::disk_file_action
+        ]),
         Product::Uninst => {
             builder
                 .manage(IconSources::default())

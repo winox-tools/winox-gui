@@ -106,7 +106,7 @@
     {#snippet rows(visibleColumns)}
       <tbody>
         {#each vm.shownRows as row}
-          <tr class={{ selected: selectedPath === row.path }}>
+          <tr class={{ selected: selectedPath === row.path }} oncontextmenu={(event) => vm.contextMenu(event, row.path)}>
             {#each visibleColumns as { field } (field)}
               {#if field === 'name'}
                 <td>
@@ -154,6 +154,7 @@
       atRoot={vm.atRoot}
       {selectedPath}
       selectTile={(row, parent) => vm.selectTile(row, parent)}
+      contextMenu={(event, path) => vm.contextMenu(event, path)}
     />
   {/if}
 </section>

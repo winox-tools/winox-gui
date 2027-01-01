@@ -29,7 +29,17 @@
       <div id="dialog-content">
         {#if modal.kind === 'confirm'}
           <p>{t(modal.text, modal.values)}</p>
-                {:else if modal.kind === 'uninstalled'}
+                {:else if modal.kind === 'text'}
+          <form id="file-name-form" onsubmit={(event) => {
+            event.preventDefault();
+            if (modal.value.trim()) dialogs.close(modal.value);
+          }}>
+            <label>
+              {t('newFileName')}
+              <input type="text" bind:value={modal.value} required />
+            </label>
+          </form>
+        {:else if modal.kind === 'uninstalled'}
           {const report = $derived(modal.report)}
           <p>
             {report.timed_out
@@ -90,7 +100,12 @@
           <button class="primary" onclick={() => dialogs.close(true)}>
             {t(modal.label)}
           </button>
-                {:else if modal.scan?.items.length}
+                {:else if modal.kind === 'text'}
+          <button onclick={() => dialogs.close()}>{t('cancel')}</button>
+          <button class="primary" type="submit" form="file-name-form" disabled={!modal.value.trim()}>
+            {t('rename')}
+          </button>
+        {:else if modal.scan?.items.length}
           {const scan = $derived(modal.scan)}
           <button
             class="primary"

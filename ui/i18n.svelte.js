@@ -1,4 +1,10 @@
 const messages = {
+  rename: ["Переименовать", "Rename"],
+  newFileName: ["Новое имя", "New name"],
+  recycle: ["Удалить в Корзину", "Move to Recycle Bin"],
+  recyclePrompt: ["Переместить «{name}» в Корзину?", "Move “{name}” to the Recycle Bin?"],
+  invalidFilePath: ["Недопустимый путь к файлу или папке.", "Invalid file or folder path."],
+  invalidFileName: ["Недопустимое имя файла или папки.", "Invalid file or folder name."],
   moveColumn: ["Перетащите заголовок или нажмите Alt + ←/→, чтобы поменять колонки местами", "Drag the header or press Alt + ←/→ to swap columns"],
   resizeColumn: ["Изменить ширину колонки", "Resize column"],
   share: ["Доля", "Share"],
@@ -148,6 +154,7 @@ const diagnosticPrefixes = [
 ];
 
 export function backendMessage(message) {
+  if (Object.hasOwn(messages, message)) return t(message);
   if (language === 'ru') return message;
 
   let translated = backendMessages.get(message) ?? message;
