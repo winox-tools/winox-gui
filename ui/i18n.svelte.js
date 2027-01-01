@@ -1,4 +1,6 @@
 const messages = {
+  moveColumn: ["Перетащите заголовок или нажмите Alt + ←/→, чтобы поменять колонки местами", "Drag the header or press Alt + ←/→ to swap columns"],
+  resizeColumn: ["Изменить ширину колонки", "Resize column"],
   share: ["Доля", "Share"],
   itemTotal: ["Элементы", "Items"],
   applications: ["Приложения", "Applications"],

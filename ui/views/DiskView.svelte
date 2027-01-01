@@ -1,5 +1,6 @@
 <script>
   import { t } from '../i18n.svelte.js';
+  import ColumnTable from '@winox/ui/shared/ColumnTable.svelte';
   import DiskMap from './DiskMap.svelte';
   import { basename, bytes, number, percent } from '../format.js';
 
@@ -17,10 +18,8 @@
     { field: 'files', label: 'files', treeOnly: true },
     { field: 'folders', label: 'folders', treeOnly: true },
   ];
-
   const inTree = $derived(diskView === 'overview');
   const scopeSize = $derived(scope?.rows.reduce((sum, row) => sum + row.size, 0) ?? 0);
-  const visibleColumns = $derived(columns.filter(({ treeOnly }) => !treeOnly || inTree));
   const shareTotal = $derived(inTree ? scopeSize : (summary?.used_bytes ?? 0));
 
   function search(event) {
@@ -96,19 +95,15 @@
     {/if}
     <span title={vm.location}>{vm.location}</span>
   </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          {#each visibleColumns as { field, label } (field)}
-            <th aria-sort={vm.sort === field ? (vm.ascending ? 'ascending' : 'descending') : undefined}>
-              <button class="quiet" onclick={() => vm.sortBy(field)}>
-                {t(label)}{vm.sort === field ? (vm.ascending ? ' ↑' : ' ↓') : ''}
-              </button>
-            </th>
-          {/each}
-        </tr>
-      </thead>
+  <ColumnTable
+    {columns}
+    hiddenFields={inTree ? [] : ['items', 'files', 'folders']}
+    storageKey="winox-tree-column-widths"
+    sort={vm.sort}
+    ascending={vm.ascending}
+    onSort={(field) => vm.sortBy(field)}
+  >
+    {#snippet rows(visibleColumns)}
       <tbody>
         {#each vm.shownRows as row}
           <tr class={{ selected: selectedPath === row.path }}>
@@ -140,7 +135,8 @@
           </tr>
         {/each}
       </tbody>
-    </table>
+    {/snippet}
+    {#snippet after()}
       {#if vm.remaining > 0}
         <button class="more" onclick={() => vm.showMore()}>
           {t('showMore')} {vm.remaining}
@@ -148,7 +144,8 @@
       {:else if scope && !vm.rows.length}
         <p class="empty">{t('empty')}</p>
       {/if}
-  </div>
+    {/snippet}
+  </ColumnTable>
   {#if scope && diskView === 'overview'}
     <DiskMap
       {scope}

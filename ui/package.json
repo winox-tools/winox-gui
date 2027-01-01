@@ -6,6 +6,7 @@
   "exports": {
     "./MftreeApp.svelte": "./MftreeApp.svelte",
     "./UninstApp.svelte": "./UninstApp.svelte",
+    "./shared/ColumnTable.svelte": "./shared/ColumnTable.svelte",
     "./style.css": "./style.css"
   },
   "peerDependencies": {

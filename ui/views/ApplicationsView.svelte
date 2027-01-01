@@ -1,21 +1,28 @@
 <script>
   import { t } from '../i18n.svelte.js';
   import { tick } from 'svelte';
+  import ColumnTable from '@winox/ui/shared/ColumnTable.svelte';
   import ApplicationDetails from './ApplicationDetails.svelte';
   import { bytes, number } from '../format.js';
   import { formatInstallDate, isRecentInstall } from '../model/install-date.js';
 
   let { vm, busy } = $props();
-  let appTable;
+  const columns = [
+    { field: 'name', label: 'name' },
+    { field: 'version', label: 'version', width: 92 },
+    { field: 'size_bytes', label: 'size', width: 92 },
+    { field: 'installTime', label: 'installed', width: 128 },
+  ];
 
   async function handleKeys(event) {
     const offset = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!offset) return;
 
+    const table = event.currentTarget.closest('table');
     event.preventDefault();
     vm.moveSelection(offset);
     await tick();
-    appTable.querySelector('tr.selected button')?.focus();
+    table.querySelector('tr.selected button')?.focus();
   }
 </script>
 
@@ -41,87 +48,77 @@
     <button disabled={busy} onclick={() => vm.quarantine()}>{t('quarantine')}</button>
   </div>
   <div class="app-layout">
-    <div class="table-scroll">
-      <table bind:this={appTable}>
-        <thead>
-          <tr>
-            <th>{t('name')}</th>
-            <th>{t('version')}</th>
-            <th class="size" aria-sort={vm.sortDirection('size_bytes')}>
-              <button class="quiet" onclick={() => vm.sortBy('size_bytes')}>
-                {t('size')} {vm.sort === 'size_bytes'
-                  ? vm.ascending
-                    ? '↑'
-                    : '↓'
-                  : ''}
-              </button>
-            </th>
-            <th class="installed" aria-sort={vm.sortDirection('installTime')}>
-              <button class="quiet" onclick={() => vm.sortBy('installTime')}>
-                {t('installed')} {vm.sort === 'installTime'
-                  ? vm.ascending
-                    ? '↑'
-                    : '↓'
-                  : ''}
-              </button>
-            </th>
-          </tr>
-        </thead>
+    <ColumnTable
+      {columns}
+      storageKey="winox-cleaner-column-widths"
+      sort={vm.sort}
+      ascending={vm.ascending}
+      onSort={(field) => vm.sortBy(field)}
+    >
+      {#snippet rows(visibleColumns)}
         <tbody>
           {#each vm.shown as app}
             <tr class={{ selected: app === vm.selected }}>
-              <td>
-                <button
-                  class="quiet app-name"
-                  title={app.name +
-                    (app.publisher ? ' · ' + app.publisher : '')}
-                  onclick={() => (vm.selectedKey = app.registry_key)}
-                  onkeydown={handleKeys}
-                >
-                  {#if vm.icons[app.registry_key]}
-                    <img
-                      src={vm.icons[app.registry_key]}
-                      alt=""
-                      width="16"
-                      height="16"
-                    />
-                  {:else}
-                    <span class="icon-placeholder" aria-hidden="true"></span>
-                  {/if}
-                  <span class="name-label">{app.name}</span>
-                </button>
-              </td>
-              <td title={app.version}>{app.version || '—'}</td>
-              <td
-                class="size"
-                title={app.size_source === 'registry_estimated'
-                  ? t('registryEstimate')
-                  : app.size_source === 'install_and_data'
-                    ? t('relatedSize')
-                    : app.size_bytes != null
-                      ? t('folderSize')
-                      : undefined}
-              >
-                {app.size_source === 'registry_estimated' ? '≈ ' : ''}{bytes(
-                  app.size_bytes,
-                )}
-              </td>
-              <td class="installed">
-                {formatInstallDate(app.installTime)}
-                {#if isRecentInstall(app.installTime)}
-                  <span class="recent" title={t('recentTip')}>
-                    {t('recent')}
-                  </span>
+              {#each visibleColumns as { field } (field)}
+                {#if field === 'name'}
+                  <td>
+                    <button
+                      class="quiet app-name"
+                      title={app.name +
+                        (app.publisher ? ' · ' + app.publisher : '')}
+                      onclick={() => (vm.selectedKey = app.registry_key)}
+                      onkeydown={handleKeys}
+                    >
+                      {#if vm.icons[app.registry_key]}
+                        <img
+                          src={vm.icons[app.registry_key]}
+                          alt=""
+                          width="16"
+                          height="16"
+                        />
+                      {:else}
+                        <span class="icon-placeholder" aria-hidden="true"></span>
+                      {/if}
+                      <span class="name-label">{app.name}</span>
+                    </button>
+                  </td>
+                {:else if field === 'version'}
+                  <td title={app.version}>{app.version || '—'}</td>
+                {:else if field === 'size_bytes'}
+                  <td
+                    title={app.size_source === 'registry_estimated'
+                      ? t('registryEstimate')
+                      : app.size_source === 'install_and_data'
+                        ? t('relatedSize')
+                        : app.size_bytes != null
+                          ? t('folderSize')
+                          : undefined}
+                  >
+                    {app.size_source === 'registry_estimated' ? '≈ ' : ''}{bytes(
+                      app.size_bytes,
+                    )}
+                  </td>
+                {:else}
+                  <td>
+                    {formatInstallDate(app.installTime)}
+                    {#if isRecentInstall(app.installTime)}
+                      <span class="recent" title={t('recentTip')}>
+                        {t('recent')}
+                      </span>
+                    {/if}
+                  </td>
                 {/if}
-              </td>
+              {/each}
             </tr>
           {/each}
         </tbody>
-      </table>
-      {#if vm.entries && !vm.shown.length}<p class="empty">
-          {t('noApps')}
-        </p>{/if}
-    </div>
+      {/snippet}
+      {#snippet after()}
+        {#if vm.entries && !vm.shown.length}
+          <p class="empty">{t('noApps')}</p>
+        {/if}
+      {/snippet}
+    </ColumnTable>
     <ApplicationDetails {vm} {busy} />
   </div>
   <div class="pathbar">
@@ -137,21 +134,6 @@
 </section>
 
 <style>
-  #apps th:nth-child(2) {
-    width: 92px;
-  }
-
-  #apps .size {
-    width: 92px;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  #apps .installed {
-    width: 128px;
-    text-align: left;
-  }
-
   .recent {
     margin-left: 3px;
     color: var(--accent);

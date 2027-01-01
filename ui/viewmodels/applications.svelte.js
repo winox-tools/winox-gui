@@ -27,6 +27,9 @@ export class Applications {
 
     const direction = this.ascending ? 1 : -1;
     return matches.sort((a, b) => {
+      if (field === 'name' || field === 'version') {
+        return direction * a[field].localeCompare(b[field], undefined, { numeric: true });
+      }
       if (a[field] == null) return b[field] == null ? 0 : 1;
       if (b[field] == null) return -1;
       return direction * (a[field] - b[field]);
@@ -108,13 +111,8 @@ export class Applications {
 
   sortBy(field) {
     if (this.selected) this.selectedKey = this.selected.registry_key;
-    this.ascending = this.sort === field && !this.ascending;
+    this.ascending = this.sort === field ? !this.ascending : field === 'name' || field === 'version';
     this.sort = field;
-  }
-
-  sortDirection(field) {
-    if (this.sort !== field) return undefined;
-    return this.ascending ? 'ascending' : 'descending';
   }
 
   moveSelection(offset) {
