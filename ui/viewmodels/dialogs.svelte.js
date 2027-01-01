@@ -13,8 +13,8 @@ export class Dialogs {
     resolve?.(accepted);
   }
 
-  ask(title, text, label) {
-    this.show({ kind: 'confirm', title, text, label });
+  ask(title, text, label, values) {
+    this.show({ kind: 'confirm', title, text, label, values });
     return new Promise((resolve) => {
       this.#resolve = resolve;
     });

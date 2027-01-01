@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n.svelte.js';
   import { basename, bytes, number } from '../format.js';
 
   let { scope, summary, busy, atRoot, selectedPath, selectTile } = $props();
@@ -21,9 +22,9 @@
 
 <div id="map-panel">
   <div class="map-heading">
-    <span>Карта размеров</span><span>
+    <span>{t('map')}</span><span>
       {bytes(mapped)}{wholeDisk
-        ? ' · свободно ' + bytes(summary.free_bytes)
+        ? ' · ' + t('free') + ' ' + bytes(summary.free_bytes)
         : ''}
     </span>
   </div>
@@ -32,7 +33,7 @@
       {const label = $derived(
         tile.row
           ? basename(tile.row.path)
-          : number.format(tile.count) + ' элементов',
+          : t('itemCount', { count: number.format(tile.count) }),
       )}
       <button
         class={[
@@ -59,9 +60,9 @@
           class="capacity other"
           style:left={mapFraction * 100 + '%'}
           style:width={(used - mapFraction) * 100 + '%'}
-          title={'Прочее занятое · ' + bytes(summary.used_bytes - mapped)}
+          title={t('otherUsed') + ' · ' + bytes(summary.used_bytes - mapped)}
         >
-          Прочее
+          {t('other')}
         </span>
       {/if}
       {#if used < 1}
@@ -69,9 +70,9 @@
           class="capacity free"
           style:left={used * 100 + '%'}
           style:width={(1 - used) * 100 + '%'}
-          title={'Свободно · ' + bytes(summary.free_bytes)}
+          title={t('free') + ' · ' + bytes(summary.free_bytes)}
         >
-          Свободно
+          {t('free')}
         </span>
       {/if}
     {/if}

@@ -1,7 +1,8 @@
+import { t } from '../i18n.svelte.js';
 function tauri() {
   const bridge = window.__TAURI__;
   if (!bridge) {
-    throw new Error('Откройте интерфейс в приложении Winox.');
+    throw new Error(t('openInWinox'));
   }
   return bridge;
 }

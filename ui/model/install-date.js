@@ -1,11 +1,16 @@
+import { getLanguage } from '../i18n.svelte.js';
+
 const dayMs = 86_400_000;
 const recentDays = 7;
-const dateFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
+const dateFormats = Object.fromEntries(['ru', 'en'].map((language) => [
+  language,
+  new Intl.DateTimeFormat(language, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }),
+]));
 
 export function parseInstallDate(value) {
   const match = /^(\d{4})(\d{2})(\d{2})$/.exec(value ?? '');
@@ -25,7 +30,7 @@ export function parseInstallDate(value) {
 }
 
 export function formatInstallDate(time) {
-  return time == null ? '—' : dateFormat.format(time);
+  return time == null ? '—' : dateFormats[getLanguage()].format(time);
 }
 
 export function isRecentInstall(time, today = new Date()) {

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n.svelte.js';
   import DiskMap from './DiskMap.svelte';
   import { basename, bytes, number } from '../format.js';
 
@@ -21,11 +22,10 @@
   }
 </script>
 
-<section class="workspace" aria-labelledby="disk-title">
+<section class="workspace" aria-label={t('drives')}>
   <div class="toolbar">
-    <h1 id="disk-title">Диски</h1>
     <select
-      aria-label="Том"
+      aria-label={t('volume')}
       value={drive}
       disabled={busy}
       onchange={(event) => vm.chooseDrive(event.currentTarget.value)}
@@ -33,11 +33,11 @@
       {#each drives as item}<option value={item}>{item}</option>{/each}
     </select>
     <button class="primary" disabled={busy || !drive} onclick={() => vm.scan()}>
-      Сканировать
+      {t('scan')}
     </button>
     <span class="spacer"></span>
     <select
-      aria-label="Представление"
+      aria-label={t('view')}
       value={diskView}
       disabled={busy || !drive}
       onchange={(event) => {
@@ -47,36 +47,36 @@
         vm.queryDisk(view);
       }}
     >
-      <option value="overview">Дерево</option>
-      <option value="files">Крупные файлы</option>
-      <option value="folders">Крупные папки</option>
-      <option value="duplicates">Дубликаты</option>
-      {#if diskView === 'search'}<option value="search">Поиск</option>{/if}
+      <option value="overview">{t('tree')}</option>
+      <option value="files">{t('largeFiles')}</option>
+      <option value="folders">{t('largeFolders')}</option>
+      <option value="duplicates">{t('duplicates')}</option>
+      {#if diskView === 'search'}<option value="search">{t('search')}</option>{/if}
     </select>
     <form onsubmit={search}>
       <input
         type="search"
-        aria-label="Поиск по тому"
-        placeholder="Поиск по тому"
+        aria-label={t('searchVolume')}
+        placeholder={t('searchVolume')}
         bind:value={vm.query}
       />
-      <button disabled={busy || !drive || !vm.query.trim()}>Найти</button>
+      <button disabled={busy || !drive || !vm.query.trim()}>{t('find')}</button>
     </form>
   </div>
   {#if summary}
     <div class="metrics">
-      <span>Занято <b>{bytes(summary.used_bytes)}</b></span>
-      <span>Свободно <b>{bytes(summary.free_bytes)}</b></span>
-      <span>Всего <b>{bytes(summary.total_bytes)}</b></span>
-      <span>Файлы <b>{number.format(summary.files)}</b></span>
-      <span>Папки <b>{number.format(summary.directories)}</b></span>
+      <span>{t('used')} <b>{bytes(summary.used_bytes)}</b></span>
+      <span>{t('free')} <b>{bytes(summary.free_bytes)}</b></span>
+      <span>{t('total')} <b>{bytes(summary.total_bytes)}</b></span>
+      <span>{t('files')} <b>{number.format(summary.files)}</b></span>
+      <span>{t('folders')} <b>{number.format(summary.directories)}</b></span>
     </div>
   {/if}
   <div class="pathbar">
     {#if diskView === 'overview' && scope && !vm.atRoot}
       <button
         disabled={busy}
-        aria-label="Родительская папка"
+        aria-label={t('parentFolder')}
         onclick={() => vm.openParent()}
       >
         ↑
@@ -88,9 +88,9 @@
     <table>
       <thead>
         <tr>
-          <th>Имя</th><th aria-sort={ascending ? 'ascending' : 'descending'}>
+          <th>{t('fileName')}</th><th aria-sort={ascending ? 'ascending' : 'descending'}>
             <button class="quiet" onclick={() => vm.toggleSort()}>
-              Размер {ascending ? '↑' : '↓'}
+              {t('size')} {ascending ? '↑' : '↓'}
             </button>
           </th>
         </tr>
@@ -120,10 +120,10 @@
     </table>
     {#if vm.remaining > 0}
       <button class="more" onclick={() => vm.showMore()}>
-        Показать ещё {vm.remaining}
+        {t('showMore')} {vm.remaining}
       </button>
     {:else if scope && !vm.rows.length}
-      <p class="empty">Элементов нет</p>
+      <p class="empty">{t('empty')}</p>
     {/if}
   </div>
   {#if scope && diskView === 'overview'}

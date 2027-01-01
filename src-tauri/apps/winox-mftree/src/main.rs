@@ -2,5 +2,5 @@
 
 fn main() {
     winox_tauri::run(tauri::generate_context!(), winox_tauri::Product::Mftree)
-        .expect("Winox mftree could not start");
+        .expect("Winox Tree could not start");
 }

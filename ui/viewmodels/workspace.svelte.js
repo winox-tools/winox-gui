@@ -1,8 +1,11 @@
+import { backendMessage, t } from '../i18n.svelte.js';
 import { winox } from '../model/winox.js';
 
 export class Workspace {
   configuration = $state({ drives: [], modules: [] });
-  status = $state('Загрузка…');
+  phase = $state('loading');
+  detail = $state('');
+  status = $derived(this.detail ? backendMessage(this.detail) : t(this.phase));
   ready = $state(false);
   pending = $state(false);
   failed = $state(false);
@@ -15,7 +18,7 @@ export class Workspace {
     const start = async () => {
       try {
         const unsubscribe = await winox.listenProgress((status) => {
-          this.status = status;
+          this.detail = status;
         });
         if (disposed) {
           unsubscribe();
@@ -27,7 +30,8 @@ export class Workspace {
         if (disposed) return;
         this.configuration = configuration;
         this.ready = true;
-        this.status = 'Готово';
+        this.detail = '';
+        this.phase = 'ready';
         onReady(configuration);
       } catch (error) {
         if (!disposed) this.showError(error);
@@ -43,7 +47,7 @@ export class Workspace {
 
   showError(error) {
     this.failed = true;
-    this.status = error instanceof Error ? error.message : String(error);
+    this.detail = error instanceof Error ? error.message : String(error);
   }
 
   async run(action, apply) {
@@ -51,10 +55,12 @@ export class Workspace {
 
     this.pending = true;
     this.failed = false;
-    this.status = 'Подготовка…';
+    this.detail = '';
+    this.phase = 'preparing';
     try {
       apply(await winox.execute(action));
-      this.status = 'Готово';
+      this.detail = '';
+      this.phase = 'ready';
       return true;
     } catch (error) {
       this.showError(error);
@@ -62,21 +68,5 @@ export class Workspace {
     } finally {
       this.pending = false;
     }
-  }
-
-  async removeModule(module, dialogs) {
-    if (
-      await dialogs.ask(
-        'Удалить модуль',
-        'Удалить установленную копию ' + module.id + '?',
-        'Удалить',
-      )
-    ) {
-      await this.run({ action: 'remove_module', id: module.id }, (data) => {
-        this.configuration = data;
-      });
-      if (this.failed) return;
-    }
-    dialogs.show({ kind: 'modules', title: 'Модули' });
   }
 }

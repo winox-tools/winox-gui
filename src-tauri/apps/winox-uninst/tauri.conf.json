@@ -1,5 +1,5 @@
 {
-  "productName": "Winox uninst",
+  "productName": "Winox Cleaner",
   "version": "0.3.0",
   "identifier": "tools.winox.uninst",
   "build": {
@@ -12,7 +12,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Winox uninst",
+        "title": "Winox Cleaner",
         "width": 1200,
         "height": 800,
         "minWidth": 760,

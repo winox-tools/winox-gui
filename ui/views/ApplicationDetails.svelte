@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n.svelte.js';
   import { bytes } from '../format.js';
   import { formatInstallDate } from '../model/install-date.js';
 
@@ -6,40 +7,40 @@
   const app = $derived(vm.selected);
 </script>
 
-<aside aria-label="Сведения о приложении">
+<aside aria-label={t('details')}>
   {#if app}
     <h2>{app.name}</h2>
     <dl>
-      <dt>Издатель</dt>
+      <dt>{t('publisher')}</dt>
       <dd>{app.publisher || '—'}</dd>
-      <dt>Версия</dt>
+      <dt>{t('version')}</dt>
       <dd>{app.version || '—'}</dd>
-      <dt>Установлено</dt>
+      <dt>{t('installed')}</dt>
       <dd>{formatInstallDate(app.installTime)}</dd>
-      <dt>Папка установки</dt>
+      <dt>{t('installFolder')}</dt>
       <dd>{app.install_location || '—'}</dd>
       {#if app.size_bytes != null}
         <dt>
           {app.size_source === 'install_and_data'
-            ? 'Размер с учётом связанных данных'
+            ? t('sizeWithData')
             : app.size_source === 'folder'
-              ? 'Размер папки установки'
-              : 'Размер по данным реестра'}
+              ? t('folderSize')
+              : t('registrySize')}
         </dt>
         <dd>{bytes(app.size_bytes)}</dd>
       {/if}
-      <dt>Область установки</dt>
+      <dt>{t('scope')}</dt>
       <dd>{app.scope || '—'}</dd>
     </dl>
     <details class="size-details">
-      <summary>Что входит в размер</summary>
+      <summary>{t('sizeContents')}</summary>
       {#if app.size_paths?.length}
         <ul>
           {#each app.size_paths as entry (entry.path)}
             <li>
               <span>{entry.path}</span>
               <small>
-                {entry.role === 'install' ? 'Установка' : 'Связанные файлы'} · {bytes(
+                {entry.role === 'install' ? t('install') : t('relatedFiles')} · {bytes(
                   entry.size_bytes,
                 )}
               </small>
@@ -47,11 +48,11 @@
           {/each}
         </ul>
       {:else if vm.measuring}
-        <p>Измеряем папки и связанные файлы…</p>
+        <p>{t('measuringDetails')}</p>
       {:else if app.size_source === 'registry_estimated'}
-        <p>Windows сообщает общую оценку без списка путей.</p>
+        <p>{t('registryPaths')}</p>
       {:else}
-        <p>Учтённые пути отсутствуют.</p>
+        <p>{t('noSizePaths')}</p>
       {/if}
     </details>
     <div class="actions">
@@ -60,18 +61,18 @@
         disabled={busy || !app.can_uninstall}
         onclick={() => vm.uninstall(app)}
       >
-        Деинсталляция
+        {t('uninstall')}
       </button>
       <button
         class="danger"
         disabled={busy}
         onclick={() => vm.forceRemovalPlan(app)}
       >
-        Принудительное удаление
+        {t('forceRemoval')}
       </button>
     </div>
   {:else}
-    <span class="empty">Выберите приложение</span>
+    <span class="empty">{t('chooseApp')}</span>
   {/if}
 </aside>
 

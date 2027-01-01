@@ -13,6 +13,6 @@
   onMount(() => workspace.mount(() => void apps.load()));
 </script>
 
-<AppShell title="Winox uninst" {workspace} {dialogs} {apps}>
+<AppShell {workspace} {dialogs} {apps}>
   <ApplicationsView vm={apps} busy={workspace.busy} />
 </AppShell>

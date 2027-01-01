@@ -1,5 +1,5 @@
 {
-  "productName": "Winox mftree",
+  "productName": "Winox Tree",
   "version": "0.3.0",
   "identifier": "tools.winox.mftree",
   "build": {
@@ -12,7 +12,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Winox mftree",
+        "title": "Winox Tree",
         "width": 1200,
         "height": 800,
         "minWidth": 760,

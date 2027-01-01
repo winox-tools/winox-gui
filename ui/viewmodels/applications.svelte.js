@@ -102,7 +102,7 @@ export class Applications {
       const icons = await winox.applicationIcons();
       if (request === this.#iconRequest) this.icons = icons;
     } catch (error) {
-      console.warn('Не удалось загрузить иконки приложений', error);
+      console.warn('Could not load application icons', error);
     }
   }
 
@@ -131,7 +131,8 @@ export class Applications {
         this.checked = {};
         this.dialogs.show({
           kind: 'force-removal',
-          title: 'Принудительное удаление · ' + scan.target,
+          title: 'forceRemoval',
+          subject: scan.target,
           scan,
         });
       },
@@ -139,16 +140,15 @@ export class Applications {
   }
 
   showReport(items) {
-    this.dialogs.show({ kind: 'report', title: 'Результат операции', items });
+    this.dialogs.show({ kind: 'report', title: 'report', items });
   }
 
   async uninstall(app) {
     const accepted = await this.dialogs.ask(
-      'Деинсталляция и поиск остатков',
-      'После деинсталляции «' +
-        app.name +
-        '» Winox проверит файлы, папки и реестр. Найденные остатки можно будет выбрать и переместить в карантин.',
-      'Начать деинсталляцию',
+      'uninstallAndScan',
+      'uninstallPrompt',
+      'startUninstall',
+      { name: app.name },
     );
     if (!accepted) return;
 
@@ -163,7 +163,8 @@ export class Applications {
     this.checked = {};
     this.dialogs.show({
       kind: 'uninstalled',
-      title: 'Деинсталляция · ' + report.app,
+      title: 'uninstall',
+      subject: report.app,
       report,
       scan: report.session_id
         ? { session: report.session_id, items: report.leftovers }
@@ -173,7 +174,7 @@ export class Applications {
 
   quarantine() {
     return this.workspace.run({ action: 'quarantine' }, (items) => {
-      this.dialogs.show({ kind: 'quarantine', title: 'Карантин', items });
+      this.dialogs.show({ kind: 'quarantine', title: 'quarantine', items });
     });
   }
 
@@ -181,7 +182,7 @@ export class Applications {
     return this.workspace.run({ action: 'orphans' }, (items) => {
       this.dialogs.show({
         kind: 'orphans',
-        title: 'Папки без приложений',
+        title: 'orphans',
         items,
       });
     });
@@ -189,9 +190,10 @@ export class Applications {
 
   async restore(session) {
     const accepted = await this.dialogs.ask(
-      'Восстановить элементы',
-      'Восстановить элементы сеанса ' + session + '?',
-      'Восстановить',
+      'restoreItems',
+      'restorePrompt',
+      'restore',
+      { session },
     );
     if (accepted) {
       await this.workspace.run({ action: 'restore', session }, (items) =>
@@ -206,9 +208,10 @@ export class Applications {
     const ids = this.selectedIds;
     const previous = this.dialogs.current;
     const accepted = await this.dialogs.ask(
-      'Переместить в карантин',
-      'Выбрано элементов: ' + ids.length,
-      'Переместить',
+      'toQuarantine',
+      'selectedCount',
+      'move',
+      { count: ids.length },
     );
     if (accepted) {
       const complete = await this.workspace.run(

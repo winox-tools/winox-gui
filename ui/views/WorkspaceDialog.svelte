@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n.svelte.js';
   import { bytes } from '../format.js';
 
   let { workspace, apps, dialogs } = $props();
@@ -22,50 +23,28 @@
   {#if modal}
     <article>
       <header>
-        <h2 id="dialog-title">{modal.title}</h2>
-        <button aria-label="Закрыть" onclick={() => dialogs.close()}>×</button>
+        <h2 id="dialog-title">{t(modal.title)}{modal.subject ? ' · ' + modal.subject : ''}</h2>
+        <button aria-label={t('close')} onclick={() => dialogs.close()}>×</button>
       </header>
       <div id="dialog-content">
         {#if modal.kind === 'confirm'}
-          <p>{modal.text}</p>
-        {:else if modal.kind === 'modules'}
-          {#each workspace.configuration.modules as module}
-            <div class="result">
-              <span>
-                {module.id}<small>
-                  {module.description} · {module.installed
-                    ? 'Установлен'
-                    : 'Портативный режим'}
-                </small>
-              </span>
-              {#if module.installed}
-                <button
-                  class="danger"
-                  disabled={busy}
-                  onclick={() => workspace.removeModule(module, dialogs)}
-                >
-                  Удалить
-                </button>
-              {/if}
-            </div>
-          {/each}
-        {:else if modal.kind === 'uninstalled'}
+          <p>{t(modal.text, modal.values)}</p>
+                {:else if modal.kind === 'uninstalled'}
           {const report = $derived(modal.report)}
           <p>
             {report.timed_out
-              ? 'Время ожидания истекло'
+              ? t('timedOut')
               : report.still_installed
-                ? 'Приложение всё ещё числится установленным'
-                : 'Деинсталлятор завершил работу'}
+                ? t('stillInstalled')
+                : t('uninstallerFinished')}
           </p>
           {#if report.exit_code != null}<p>
-              Код выхода: {report.exit_code}
+              {t('exitCode')} {report.exit_code}
             </p>{/if}
           {#if report.warning}<p>{report.warning}</p>{/if}
         {:else if modal.kind === 'force-removal'}
           <p>
-            Выберите файлы и записи реестра, которые нужно удалить в обход
-            деинсталлятора. Выбранные элементы можно восстановить из карантина.
+            {t('forceHelp')}
           </p>
         {:else}
           {#each modal.items as item}
@@ -73,7 +52,7 @@
               {#if modal.kind === 'quarantine'}
                 <span>{item.target_name}<small>{item.created}</small></span>
                 <button disabled={busy} onclick={() => apps.restore(item.id)}>
-                  Восстановить
+                  {t('restore')}
                 </button>
               {:else if modal.kind === 'orphans'}
                 <span>{item.path}</span>{bytes(item.size_bytes)}
@@ -83,7 +62,7 @@
                 </span>{item.status}
               {/if}
             </div>
-          {:else}<p>Элементов нет</p>{/each}
+          {:else}<p>{t('empty')}</p>{/each}
         {/if}
         {#if modal.scan}
           {#each modal.scan.items as item}
@@ -101,24 +80,24 @@
               </span>
             </label>
           {:else}
-            <p>Остатки не найдены</p>
+            <p>{t('noLeftovers')}</p>
           {/each}
         {/if}
       </div>
       <footer>
         {#if modal.kind === 'confirm'}
-          <button onclick={() => dialogs.close()}>Отмена</button>
+          <button onclick={() => dialogs.close()}>{t('cancel')}</button>
           <button class="primary" onclick={() => dialogs.close(true)}>
-            {modal.label}
+            {t(modal.label)}
           </button>
-        {:else if modal.scan?.items.length}
+                {:else if modal.scan?.items.length}
           {const scan = $derived(modal.scan)}
           <button
             class="primary"
             disabled={busy || !apps.selectedIds.length}
             onclick={() => apps.clean(scan)}
           >
-            В карантин ({apps.selectedIds.length})
+            {t('toQuarantine')} ({apps.selectedIds.length})
           </button>
         {/if}
       </footer>

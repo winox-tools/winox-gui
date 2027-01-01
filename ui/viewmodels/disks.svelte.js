@@ -1,3 +1,4 @@
+import { t } from '../i18n.svelte.js';
 import { number } from '../format.js';
 
 const pageSize = 300;
@@ -25,8 +26,8 @@ export class Disks {
   remaining = $derived(Math.min(pageSize, this.rows.length - this.limit));
   location = $derived(
     this.view === 'overview'
-      ? (this.scope?.path ?? 'Выберите том для сканирования')
-      : this.drive + ' · ' + number.format(this.rows.length) + ' результатов',
+      ? (this.scope?.path ?? t('chooseVolume'))
+      : this.drive + ' · ' + t('resultCount', { count: number.format(this.rows.length) }),
   );
 
   constructor(workspace) {

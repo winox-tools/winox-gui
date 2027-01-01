@@ -19,6 +19,6 @@
   );
 </script>
 
-<AppShell title="Winox mftree" {workspace} {dialogs}>
+<AppShell {workspace} {dialogs}>
   <DiskView vm={disks} drives={workspace.configuration.drives} busy={workspace.busy} />
 </AppShell>

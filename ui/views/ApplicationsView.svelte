@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../i18n.svelte.js';
   import { tick } from 'svelte';
   import ApplicationDetails from './ApplicationDetails.svelte';
   import { bytes, number } from '../format.js';
@@ -18,39 +19,37 @@
   }
 </script>
 
-<section id="apps" class="workspace" aria-labelledby="apps-title">
+<section id="apps" class="workspace" aria-label={t('applications')}>
   <div class="toolbar">
-    <h1 id="apps-title">Приложения</h1>
     <input
-      class="app-search"
       type="search"
-      aria-label="Поиск приложений"
-      placeholder="Поиск приложений"
+      aria-label={t('searchApps')}
+      placeholder={t('searchApps')}
       bind:value={vm.query}
     />
     <span class="spacer"></span>
-    <button disabled={busy} onclick={() => vm.load()}>Обновить</button>
+    <button disabled={busy} onclick={() => vm.load()}>{t('refresh')}</button>
     <button
       disabled={busy || vm.measuring || !vm.entries?.length}
       onclick={() => vm.measureSizes(true)}
     >
-      Пересчитать размеры
+      {t('remeasure')}
     </button>
     <button disabled={busy} onclick={() => vm.orphans()}>
-      Папки без приложений
+      {t('orphans')}
     </button>
-    <button disabled={busy} onclick={() => vm.quarantine()}>Карантин</button>
+    <button disabled={busy} onclick={() => vm.quarantine()}>{t('quarantine')}</button>
   </div>
   <div class="app-layout">
     <div class="table-scroll">
       <table bind:this={appTable}>
         <thead>
           <tr>
-            <th>Название</th>
-            <th>Версия</th>
+            <th>{t('name')}</th>
+            <th>{t('version')}</th>
             <th class="size" aria-sort={vm.sortDirection('size_bytes')}>
               <button class="quiet" onclick={() => vm.sortBy('size_bytes')}>
-                Размер {vm.sort === 'size_bytes'
+                {t('size')} {vm.sort === 'size_bytes'
                   ? vm.ascending
                     ? '↑'
                     : '↓'
@@ -59,7 +58,7 @@
             </th>
             <th class="installed" aria-sort={vm.sortDirection('installTime')}>
               <button class="quiet" onclick={() => vm.sortBy('installTime')}>
-                Установлено {vm.sort === 'installTime'
+                {t('installed')} {vm.sort === 'installTime'
                   ? vm.ascending
                     ? '↑'
                     : '↓'
@@ -96,11 +95,11 @@
               <td
                 class="size"
                 title={app.size_source === 'registry_estimated'
-                  ? 'Оценка из реестра Windows'
+                  ? t('registryEstimate')
                   : app.size_source === 'install_and_data'
-                    ? 'Размер папки установки и связанных данных'
+                    ? t('relatedSize')
                     : app.size_bytes != null
-                      ? 'Размер папки установки'
+                      ? t('folderSize')
                       : undefined}
               >
                 {app.size_source === 'registry_estimated' ? '≈ ' : ''}{bytes(
@@ -110,8 +109,8 @@
               <td class="installed">
                 {formatInstallDate(app.installTime)}
                 {#if isRecentInstall(app.installTime)}
-                  <span class="recent" title="Установлено за последние 7 дней">
-                    Новое
+                  <span class="recent" title={t('recentTip')}>
+                    {t('recent')}
                   </span>
                 {/if}
               </td>
@@ -120,28 +119,24 @@
         </tbody>
       </table>
       {#if vm.entries && !vm.shown.length}<p class="empty">
-          Приложения не найдены
+          {t('noApps')}
         </p>{/if}
     </div>
     <ApplicationDetails {vm} {busy} />
   </div>
   <div class="pathbar">
-    {number.format(vm.shown.length)} из {number.format(vm.entries?.length ?? 0)}
+    {t('countOf', { shown: number.format(vm.shown.length), total: number.format(vm.entries?.length ?? 0) })}
     {#if vm.measuring}
-      <span role="status">Измеряем папки приложений…</span>
+      <span role="status">{t('measuring')}</span>
     {:else if vm.sizeError}
       <span role="status" title={vm.sizeError}>
-        Не удалось измерить размеры
+        {t('measureError')}
       </span>
     {/if}
   </div>
 </section>
 
 <style>
-  .app-search {
-    width: clamp(200px, 25vw, 320px);
-  }
-
   #apps th:nth-child(2) {
     width: 92px;
   }

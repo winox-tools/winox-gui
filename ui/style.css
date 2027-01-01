@@ -23,7 +23,7 @@ body {
   margin: 0;
   height: 100vh;
   display: grid;
-  grid-template-rows: 49px minmax(0, 1fr) 32px;
+  grid-template-rows: minmax(0, 1fr) 32px;
   overflow: hidden;
 }
 
@@ -91,18 +91,13 @@ button.quiet {
   align-items: center;
   flex-wrap: wrap;
 }
-h1 {
-  margin: 0 10px 0 0;
-  font-size: 19px;
-  font-weight: 600;
-}
 
 .spacer {
   flex: 1;
 }
 
-input[type='search'] {
-  width: 145px;
+.toolbar input[type='search'] {
+  width: clamp(200px, 25vw, 320px);
 }
 
 .pathbar {
