@@ -1,0 +1,1 @@
+[{"label":"Winox: run Tauri","command":"npm","args":["run","dev"],"cwd":"$ZED_WORKTREE_ROOT","use_new_terminal":true}]
