@@ -1,4 +1,4 @@
-use super::volume_tree::{Tile, VolumeTree};
+use super::volume_tree::{FolderRegion, Tile, VolumeTree};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 use winox_gui::Module;
@@ -160,8 +160,8 @@ fn load_volume(
     };
     progress("Строим карту размеров…");
     let rows = tree.rows_in(0);
-    let tiles = tree.map(0, 1.4);
-    Ok(Response::Volume(summary, tree, rows, tiles))
+    let (tiles, regions) = tree.layout(0, 3.8);
+    Ok(Response::Volume(summary, tree, rows, tiles, regions))
 }
 
 fn disk_report<T>(
@@ -273,7 +273,13 @@ fn decode<T: serde::de::DeserializeOwned>(module: &Module, args: &[&str]) -> Res
 }
 
 pub enum Response {
-    Volume(DiskSummary, VolumeTree, Vec<DiskRow>, Vec<Tile>),
+    Volume(
+        DiskSummary,
+        VolumeTree,
+        Vec<DiskRow>,
+        Vec<Tile>,
+        Vec<FolderRegion>,
+    ),
     DiskRows(Vec<DiskRow>),
     Apps(Vec<ApplicationRow>),
     Scan(Scan),

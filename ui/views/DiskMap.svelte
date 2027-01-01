@@ -1,58 +1,164 @@
 <script>
   import { t } from '../i18n.svelte.js';
+  import { layoutDiskMap } from '../model/disk-map.js';
   import { basename, bytes, number } from '../format.js';
 
   let { scope, summary, busy, atRoot, selectedPath, selectTile } = $props();
-  const palettes = [
-    '#59483d',
-    '#4b5148',
-    '#50464c',
-    '#404d51',
-    '#545042',
-    '#534543',
-  ];
-  const mapped = $derived(
-    scope.tiles.reduce((sum, tile) => sum + tile.bytes, 0),
-  );
+  let canvas = $state();
+  let width = $state(0);
+  let height = $state(0);
+  let hovered = $state(-1);
+  let activeGroup = $state(null);
+  const mapped = $derived(scope.tiles.reduce((sum, tile) => sum + tile.bytes, 0));
   const wholeDisk = $derived(
     atRoot && summary.total_bytes > 0 && mapped <= summary.used_bytes,
   );
   const mapFraction = $derived(wholeDisk ? mapped / summary.total_bytes : 1);
+  const active = $derived(scope.tiles[hovered]);
+  const layout = $derived(layoutDiskMap(scope, width * mapFraction, height));
+
+  $effect(() => {
+    scope;
+    clearHover();
+  });
+
+  function label(tile) {
+    return tile.row
+      ? basename(tile.row.path)
+      : t('itemCount', { count: number.format(tile.count) });
+  }
+
+  $effect(() => {
+    if (!canvas || !width || !height) return;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.font = '12px Segoe UI';
+    ctx.textBaseline = 'top';
+
+    ctx.fillStyle = '#30302e';
+    for (const { x, y, w, h } of layout.groups) ctx.fillRect(x, y, w, h);
+
+    for (const [index, tile] of scope.tiles.entries()) {
+      const { x, y, w, h } = layout.tiles[index];
+      if (w <= 0 || h <= 0) continue;
+      const lightness = tile.row ? 30 + (index % 5) * 2 : 27;
+      ctx.fillStyle = `hsl(35 5% ${lightness - 8}%)`;
+      ctx.fillRect(x, y, w, h);
+      if (w >= 65 && h >= 22) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 4, y, w - 8, h);
+        ctx.clip();
+        ctx.fillStyle = '#f3ece7';
+        ctx.fillText(label(tile), x + 5, y + 5);
+        ctx.restore();
+      }
+    }
+    for (const { x, y, w, headerHeight, path, start, size } of layout.groups) {
+      ctx.fillStyle = '#ddd5c8';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x + 4, y, w - 8, headerHeight - 1);
+      ctx.clip();
+      const caption = basename(start) + path.slice(start.length).replaceAll('\\', ' › ');
+      ctx.fillText(caption + ' · ' + bytes(size), x + 4, y + 1);
+      ctx.restore();
+    }
+  });
+
+  function locate(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const contains = (rect) =>
+      x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+    const group = layout.groups.find((rect) => contains({ ...rect, h: rect.headerHeight }));
+    return { group, index: group ? -1 : layout.tiles.findIndex(contains) };
+  }
+
+  function clearHover() {
+    hovered = -1;
+    activeGroup = null;
+  }
+
+  function updateHover(event) {
+    const { group, index } = locate(event);
+    hovered = index;
+    activeGroup = group ?? null;
+  }
+
+  function openAt(event) {
+    if (busy) return;
+    const { group, index } = locate(event);
+    if (group) {
+      void selectTile({ path: group.path, is_dir: true });
+    } else {
+      activate(scope.tiles[index]);
+    }
+  }
+
+  function activate(tile) {
+    if (!tile || busy) return;
+    if (tile.row) {
+      void selectTile(tile.row, tile.parent);
+    } else if (tile.parent !== scope.path) {
+      void selectTile({ path: tile.parent, is_dir: true });
+    }
+  }
+
+  function navigate(event) {
+    activeGroup = null;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      activate(active);
+    } else if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      const direction = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
+      hovered = Math.max(0, Math.min(scope.tiles.length - 1, hovered + direction));
+    }
+  }
+
+  const selectedIndex = $derived(
+    selectedPath ? scope.tiles.findIndex((tile) => tile.row?.path === selectedPath) : -1,
+  );
+  const highlighted = $derived(activeGroup ? null : layout.tiles[hovered >= 0 ? hovered : selectedIndex]);
 </script>
 
 <div id="map-panel">
   <div class="map-heading">
-    <span>{t('map')}</span><span>
-      {bytes(mapped)}{wholeDisk
-        ? ' · ' + t('free') + ' ' + bytes(summary.free_bytes)
-        : ''}
+    <span class="map-title">{t('map')}</span>
+    <span class="map-detail" title={activeGroup?.path ?? active?.row?.path ?? active?.parent ?? ''}>
+      {#if activeGroup}
+        {activeGroup.path} · {bytes(activeGroup.size)}
+      {:else if active}
+        {active.row?.path ?? active.parent + ' · ' + label(active)} · {bytes(active.bytes)}
+      {:else}
+        {bytes(mapped)}
+      {/if}
     </span>
   </div>
-  <div id="disk-map">
-    {#each scope.tiles as tile, index}
-      {const label = $derived(
-        tile.row
-          ? basename(tile.row.path)
-          : t('itemCount', { count: number.format(tile.count) }),
-      )}
-      <button
-        class={[
-          'tile',
-          { chosen: selectedPath && tile.row?.path === selectedPath },
-        ]}
-        style:left={tile.x * mapFraction * 100 + '%'}
-        style:top={tile.y * 100 + '%'}
-        style:width={tile.width * mapFraction * 100 + '%'}
-        style:height={tile.height * 100 + '%'}
-        style:--tile={palettes[index % palettes.length]}
-        title={(tile.row?.path ?? label) + ' · ' + bytes(tile.bytes)}
-        aria-label={label + ' · ' + bytes(tile.bytes)}
-        onclick={() => selectTile(tile.row)}
-        disabled={!tile.row || busy}
-      >
-        {tile.width * mapFraction > 0.06 && tile.height > 0.11 ? label : ''}
-      </button>
-    {/each}
+  <div id="disk-map" role="application" bind:clientWidth={width} bind:clientHeight={height}>
+    <canvas
+      bind:this={canvas}
+      tabindex="0"
+      aria-label={active ? label(active) + ' · ' + bytes(active.bytes) : t('map')}
+      onpointermove={updateHover}
+      onpointerleave={clearHover}
+      onclick={openAt}
+      onkeydown={navigate}
+    ></canvas>
+    {#if highlighted}
+      <span
+        class="highlight"
+        style:left={highlighted.x + 'px'}
+        style:top={highlighted.y + 'px'}
+        style:width={highlighted.w + 'px'}
+        style:height={highlighted.h + 'px'}
+      ></span>
+    {/if}
     {#if wholeDisk}
       {const used = $derived(summary.used_bytes / summary.total_bytes)}
       {#if used > mapFraction}
@@ -61,9 +167,7 @@
           style:left={mapFraction * 100 + '%'}
           style:width={(used - mapFraction) * 100 + '%'}
           title={t('otherUsed') + ' · ' + bytes(summary.used_bytes - mapped)}
-        >
-          {t('other')}
-        </span>
+        >{t('other')}</span>
       {/if}
       {#if used < 1}
         <span
@@ -71,9 +175,7 @@
           style:left={used * 100 + '%'}
           style:width={(1 - used) * 100 + '%'}
           title={t('free') + ' · ' + bytes(summary.free_bytes)}
-        >
-          {t('free')}
-        </span>
+        >{t('free')}</span>
       {/if}
     {/if}
   </div>
@@ -89,10 +191,29 @@
   }
 
   .map-heading {
-    padding: 8px 0 6px;
-    color: var(--muted);
     display: flex;
     justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    line-height: 18px;
+    white-space: nowrap;
+    padding: 8px 0 6px;
+    color: var(--muted);
+  }
+
+  .map-title {
+    flex: none;
+  }
+
+  .map-detail {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   #disk-map {
@@ -103,33 +224,20 @@
     overflow: hidden;
   }
 
-  .tile {
+  canvas,
+  .highlight {
     position: absolute;
-    text-align: left;
-    padding: 4px;
-    overflow: hidden;
-    background: var(--tile);
-    color: #f3ece7;
-    border: 1px solid #222;
-    border-radius: 0;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 12px;
+    inset: 0;
   }
 
-  .tile:hover:not(:disabled) {
-    background: var(--tile);
-    filter: brightness(1.2);
+  canvas {
+    width: 100%;
+    height: 100%;
   }
 
-  .tile:disabled {
-    opacity: 1;
-  }
-
-  .tile.chosen {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-    z-index: 1;
+  .highlight {
+    pointer-events: none;
+    background: #fff3;
   }
 
   .capacity {

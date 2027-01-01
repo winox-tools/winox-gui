@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager, State};
-use volume_tree::{Tile, VolumeTree};
+use volume_tree::{FolderRegion, Tile, VolumeTree};
 use winox_gui::{
     Module, discover_modules, modules_directory, portable_modules, portable_modules_beside,
 };
@@ -150,19 +150,36 @@ fn token(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-fn scope(tree: &VolumeTree, index: usize, rows: Vec<backend::DiskRow>, tiles: Vec<Tile>) -> Value {
+fn scope(
+    tree: &VolumeTree,
+    index: usize,
+    rows: Vec<backend::DiskRow>,
+    tiles: Vec<Tile>,
+    regions: Vec<FolderRegion>,
+) -> Value {
     let entries: Vec<_> = tiles
         .into_iter()
         .map(|tile| {
             json!({
                 "x": tile.rect.x, "y": tile.rect.y,
                 "width": tile.rect.width, "height": tile.rect.height,
-                "bytes": tile.bytes, "count": tile.count,
+                "bytes": tile.bytes, "count": tile.count, "parent": tree.row(tile.parent).path,
                 "row": tile.entry.map(|entry| tree.row(entry)),
             })
         })
         .collect();
-    json!({"path": tree.row(index).path, "rows": rows, "tiles": entries})
+    let rows: Vec<_> = rows.into_iter().zip(tree.counts_in(index)).map(|(row, (files, folders))| {
+        json!({"path": row.path, "size": row.size, "is_dir": row.is_dir, "files": files, "folders": folders})
+    }).collect();
+    let regions: Vec<_> = regions
+        .into_iter()
+        .map(|region| {
+            let row = tree.row(region.entry);
+            json!({"rect": region.rect, "path": row.path, "size": row.size, "parent": tree.row(region.parent).path})
+        })
+        .collect();
+
+    json!({"path": tree.row(index).path, "rows": rows, "tiles": entries, "regions": regions})
 }
 
 #[tauri::command]
@@ -212,9 +229,9 @@ fn perform(
                 .find(&path)
                 .filter(|&index| tree.row(index).is_dir)
                 .ok_or("Папка отсутствует в дереве тома.")?;
-            let tiles = tree.map(index, 2.3);
+            let (tiles, regions) = tree.layout(index, 3.8);
             return Ok(
-                json!({"summary": summary, "scope": scope(tree, index, tree.rows_in(index), tiles)}),
+                json!({"summary": summary, "scope": scope(tree, index, tree.rows_in(index), tiles, regions)}),
             );
         }
         Action::Apps => Request::Apps { sizes: false },
@@ -253,8 +270,8 @@ fn perform(
     };
     progress(request.status());
     Ok(match request.run(&module, progress)? {
-        Response::Volume(summary, tree, rows, tiles) => {
-            let data = json!({"summary": summary, "scope": scope(&tree, 0, rows, tiles)});
+        Response::Volume(summary, tree, rows, tiles, regions) => {
+            let data = json!({"summary": summary, "scope": scope(&tree, 0, rows, tiles, regions)});
             workspace.volume = Some((summary, tree));
             data
         }

@@ -1,4 +1,6 @@
 const messages = {
+  share: ["Доля", "Share"],
+  itemTotal: ["Элементы", "Items"],
   applications: ["Приложения", "Applications"],
   searchApps: ["Поиск приложений", "Search applications"],
   refresh: ["Обновить", "Refresh"],

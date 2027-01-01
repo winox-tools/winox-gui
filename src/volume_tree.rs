@@ -10,6 +10,8 @@ pub struct VolumeTree {
 struct Node {
     row: DiskRow,
     children: Vec<usize>,
+    files: usize,
+    folders: usize,
 }
 
 impl VolumeTree {
@@ -36,6 +38,7 @@ impl VolumeTree {
         for row in rows {
             tree.insert(row, &mut ancestry);
         }
+        tree.count_descendants();
         tree
     }
 
@@ -48,10 +51,9 @@ impl VolumeTree {
             }
             ancestry.pop();
         }
+        let parent = ancestry.last().copied().unwrap_or(0);
         if index != 0 {
-            self.nodes[ancestry.last().copied().unwrap_or(0)]
-                .children
-                .push(index);
+            self.nodes[parent].children.push(index);
         }
         if row.is_dir {
             self.directories += u64::from(index != 0);
@@ -60,9 +62,33 @@ impl VolumeTree {
             self.files += 1;
         }
         self.nodes.push(Node {
-            row,
             children: Vec::new(),
+            files: usize::from(!row.is_dir),
+            folders: 0,
+            row,
         });
+    }
+
+    fn count_descendants(&mut self) {
+        for index in (0..self.nodes.len()).rev() {
+            let node = &self.nodes[index];
+            let mut files = node.files;
+            let mut folders = 0;
+            for &child in &node.children {
+                let child = &self.nodes[child];
+                files += child.files;
+                folders += child.folders + usize::from(child.row.is_dir);
+            }
+            self.nodes[index].files = files;
+            self.nodes[index].folders = folders;
+        }
+    }
+
+    pub fn counts_in(&self, index: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.nodes[index].children.iter().map(|&child| {
+            let node = &self.nodes[child];
+            (node.files, node.folders)
+        })
     }
 
     pub fn root(&self) -> Option<usize> {
@@ -74,9 +100,18 @@ impl VolumeTree {
     }
 
     pub fn find(&self, path: &str) -> Option<usize> {
-        self.nodes
-            .iter()
-            .position(|node| Path::new(&node.row.path) == Path::new(path))
+        if let Some(root) = self.nodes.first()
+            && root
+                .row
+                .path
+                .trim_end_matches(['\\', '/'])
+                .eq_ignore_ascii_case(path.trim_end_matches(['\\', '/']))
+        {
+            return Some(0);
+        }
+        self.nodes.iter().position(|node| {
+            Path::new(&node.row.path) == Path::new(path)
+        })
     }
 
     pub fn rows_in(&self, index: usize) -> Vec<DiskRow> {
@@ -88,106 +123,94 @@ impl VolumeTree {
     }
 
     pub fn map(&self, scope: usize, aspect: f32) -> Vec<Tile> {
-        let mut tiles = Vec::new();
-        self.partition(
-            &self.nodes[scope].children,
-            Rect {
-                x: 0.,
-                y: 0.,
-                width: 1.,
-                height: 1.,
-            },
-            aspect,
-            0,
-            &mut tiles,
-        );
-        tiles
+        self.layout(scope, aspect).0
     }
 
-    fn partition(
-        &self,
-        entries: &[usize],
-        rect: Rect,
-        aspect: f32,
-        depth: usize,
-        tiles: &mut Vec<Tile>,
-    ) {
-        if entries.is_empty() {
-            return;
-        }
-        let total: u64 = entries.iter().map(|&index| self.row(index).size).sum();
-        if total == 0 {
-            return;
-        }
-        if entries.len() == 1 {
-            let index = entries[0];
-            let children = &self.nodes[index].children;
-            let child_bytes: u64 = children.iter().map(|&child| self.row(child).size).sum();
-            if !children.is_empty() && child_bytes > 0 && rect.area() > 0.018 && depth < 16 {
-                let fraction = (child_bytes as f64 / total as f64).min(1.) as f32;
-                if fraction < 1. {
-                    let (contents, own) = rect.split(fraction, aspect);
-                    self.partition(children, contents, aspect, depth + 1, tiles);
-                    tiles.push(Tile {
-                        rect: own,
-                        bytes: total - child_bytes,
-                        entry: Some(index),
-                        count: 1,
-                    });
-                } else {
-                    self.partition(children, rect, aspect, depth + 1, tiles);
-                }
-            } else {
-                tiles.push(Tile {
-                    rect,
-                    bytes: total,
-                    entry: Some(index),
-                    count: 1,
-                });
-            }
-            return;
-        }
-        if rect.area() < 0.0025 || depth >= 24 {
-            tiles.push(Tile {
-                rect,
-                bytes: total,
-                entry: None,
-                count: entries.len(),
-            });
-            return;
-        }
-        let mut split = 1;
-        let mut before = self.row(entries[0]).size;
-        while split + 1 < entries.len()
-            && before as f64 + (self.row(entries[split]).size as f64 / 2.) < total as f64 / 2.
-        {
-            before += self.row(entries[split]).size;
-            split += 1;
-        }
-        if before == 0 || before == total {
-            let pivot = entries
+    pub fn layout(&self, scope: usize, aspect: f32) -> (Vec<Tile>, Vec<FolderRegion>) {
+        // Keep subpixel groups bounded independently of directory depth.
+        const MIN_AREA: f32 = 1. / 24_000.;
+        let mut tiles = Vec::new();
+        let mut regions = Vec::new();
+        let mut pending = Vec::new();
+        let root = Rect {
+            x: 0.,
+            y: 0.,
+            width: 1.,
+            height: 1.,
+        };
+        pending.push((&self.nodes[scope].children[..], root, scope));
+
+        while let Some((entries, rect, parent)) = pending.pop() {
+            let Some(first) = entries.iter().position(|&index| self.row(index).size > 0) else {
+                continue;
+            };
+            let last = entries
                 .iter()
                 .rposition(|&index| self.row(index).size > 0)
                 .unwrap();
-            let start = entries
-                .iter()
-                .position(|&index| self.row(index).size > 0)
-                .unwrap();
-            if start == 0 && pivot == entries.len() - 1 {
+            let entries = &entries[first..=last];
+            let total: u64 = entries.iter().map(|&index| self.row(index).size).sum();
+
+            if let &[index] = entries {
+                let children = &self.nodes[index].children;
+                let child_bytes: u64 = children.iter().map(|&child| self.row(child).size).sum();
+                if child_bytes > 0 && rect.area() >= MIN_AREA {
+                    if rect.area() >= 0.001 {
+                        regions.push(FolderRegion {
+                            rect,
+                            entry: index,
+                            parent,
+                        });
+                    }
+                    if child_bytes < total {
+                        let (contents, own) = rect.split(child_bytes as f64 / total as f64, aspect);
+                        pending.push((children, contents, index));
+                        tiles.push(Tile {
+                            rect: own,
+                            bytes: total - child_bytes,
+                            entry: Some(index),
+                            count: 1,
+                            parent,
+                        });
+                    } else {
+                        pending.push((children, rect, index));
+                    }
+                } else {
+                    tiles.push(Tile {
+                        rect,
+                        bytes: total,
+                        entry: Some(index),
+                        count: 1,
+                        parent,
+                    });
+                }
+                continue;
+            }
+
+            if rect.area() < MIN_AREA {
                 tiles.push(Tile {
                     rect,
                     bytes: total,
                     entry: None,
                     count: entries.len(),
+                    parent,
                 });
-            } else {
-                self.partition(&entries[start..=pivot], rect, aspect, depth + 1, tiles);
+                continue;
             }
-            return;
+
+            let mut split = 1;
+            let mut before = self.row(entries[0]).size;
+            while split + 1 < entries.len()
+                && before as u128 * 2 + (self.row(entries[split]).size as u128) < total as u128
+            {
+                before += self.row(entries[split]).size;
+                split += 1;
+            }
+            let (left, right) = rect.split(before as f64 / total as f64, aspect);
+            pending.push((&entries[split..], right, parent));
+            pending.push((&entries[..split], left, parent));
         }
-        let (left, right) = rect.split((before as f64 / total as f64) as f32, aspect);
-        self.partition(&entries[..split], left, aspect, depth + 1, tiles);
-        self.partition(&entries[split..], right, aspect, depth + 1, tiles);
+        (tiles, regions)
     }
 }
 
@@ -206,11 +229,12 @@ impl<'de> serde::de::Visitor<'de> for TreeVisitor {
         while let Some(row) = rows.next_element()? {
             tree.insert(row, &mut ancestry);
         }
+        tree.count_descendants();
         Ok(tree)
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, serde::Serialize)]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
@@ -223,9 +247,9 @@ impl Rect {
         self.width * self.height
     }
 
-    fn split(self, fraction: f32, aspect: f32) -> (Self, Self) {
+    fn split(self, fraction: f64, aspect: f32) -> (Self, Self) {
         if self.width * aspect >= self.height {
-            let width = self.width * fraction;
+            let width = (self.width as f64 * fraction) as f32;
             (
                 Self { width, ..self },
                 Self {
@@ -235,7 +259,7 @@ impl Rect {
                 },
             )
         } else {
-            let height = self.height * fraction;
+            let height = (self.height as f64 * fraction) as f32;
             (
                 Self { height, ..self },
                 Self {
@@ -248,11 +272,18 @@ impl Rect {
     }
 }
 
+pub struct FolderRegion {
+    pub rect: Rect,
+    pub entry: usize,
+    pub parent: usize,
+}
+
 pub struct Tile {
     pub rect: Rect,
     pub bytes: u64,
     pub entry: Option<usize>,
     pub count: usize,
+    pub parent: usize,
 }
 
 #[cfg(test)]
@@ -263,17 +294,47 @@ mod tests {
     fn map_includes_nested_files_and_all_small_entries() {
         let row = |path: String, size, is_dir| DiskRow { path, size, is_dir };
         let mut rows = vec![
-            row(r"C:\".into(), 1_000, true),
-            row(r"C:\Folder".into(), 700, true),
-            row(r"C:\Folder\large.bin".into(), 700, false),
+            row("C:".into(), 1_000_000, true),
+            row(r"C:\Folder".into(), 999_700, true),
+            row(r"C:\Folder\large.bin".into(), 999_700, false),
         ];
         rows.extend((0..300).map(|index| row(format!(r"C:\small-{index}.dat"), 1, false)));
-        let tree = VolumeTree::from_rows(rows);
-        let map = tree.map(0, 1.7);
+        let report = serde_json::to_vec(&rows).unwrap();
+        let tree = VolumeTree::read(report.as_slice()).unwrap();
+        assert_eq!(tree.counts_in(0).next(), Some((1, 0)));
+        assert_eq!(tree.find(r"C:\"), Some(0));
+        assert_eq!(tree.find("c:"), Some(0));
+        let (map, regions) = tree.layout(0, 1.7);
+        assert_eq!(regions[0].entry, 1);
         assert!(map.iter().any(|tile| tile.entry == Some(2)));
         assert!(map.iter().any(|tile| tile.entry.is_none()));
-        assert_eq!(map.iter().map(|tile| tile.bytes).sum::<u64>(), 1_000);
+        assert_eq!(map.iter().map(|tile| tile.bytes).sum::<u64>(), 1_000_000);
         assert!((map.iter().map(|tile| tile.rect.area()).sum::<f32>() - 1.).abs() < 0.001);
         assert_eq!(tree.rows_in(tree.find(r"C:\Folder").unwrap()).len(), 1);
     }
+
+    #[test]
+    fn map_reaches_deep_files_in_small_folders() {
+        let row = |path: String, size, is_dir| DiskRow { path, size, is_dir };
+        let mut rows = vec![row("C:".into(), 1_000_000, true)];
+        let mut path = String::from("C:");
+        for depth in 0..64 {
+            path.push_str(&format!(r"\folder-{depth}"));
+            rows.push(row(path.clone(), 900, true));
+        }
+        let parent = rows.len() - 1;
+        rows.push(row(format!(r"{path}\file.bin"), 900, false));
+        rows.push(row(r"C:\other.bin".into(), 999_100, false));
+
+        let tree = VolumeTree::from_rows(rows);
+        let tiles = tree.map(0, 3.8);
+        let file = tiles
+            .iter()
+            .find(|tile| tile.entry == Some(parent + 1))
+            .unwrap();
+        assert_eq!(file.parent, parent);
+        assert_eq!(file.bytes, 900);
+        assert_eq!(tiles.iter().map(|tile| tile.bytes).sum::<u64>(), 1_000_000);
+    }
+
 }

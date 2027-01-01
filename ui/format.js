@@ -27,3 +27,7 @@ export function bytes(value) {
 export function basename(path) {
   return path.split('\\').filter(Boolean).at(-1) ?? path;
 }
+
+export function percent(part, total) {
+  return total > 0 ? number.format(part / total * 100) + '%' : '—';
+}

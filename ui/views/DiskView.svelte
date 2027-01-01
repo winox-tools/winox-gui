@@ -1,7 +1,7 @@
 <script>
   import { t } from '../i18n.svelte.js';
   import DiskMap from './DiskMap.svelte';
-  import { basename, bytes, number } from '../format.js';
+  import { basename, bytes, number, percent } from '../format.js';
 
   let { vm, drives, busy } = $props();
   const drive = $derived(vm.drive);
@@ -9,7 +9,19 @@
   const scope = $derived(vm.scope);
   const summary = $derived(vm.summary);
   const selectedPath = $derived(vm.selectedPath);
-  const ascending = $derived(vm.ascending);
+  const columns = [
+    { field: 'name', label: 'fileName' },
+    { field: 'share', label: 'share' },
+    { field: 'size', label: 'size', width: 100 },
+    { field: 'items', label: 'itemTotal', treeOnly: true },
+    { field: 'files', label: 'files', treeOnly: true },
+    { field: 'folders', label: 'folders', treeOnly: true },
+  ];
+
+  const inTree = $derived(diskView === 'overview');
+  const scopeSize = $derived(scope?.rows.reduce((sum, row) => sum + row.size, 0) ?? 0);
+  const visibleColumns = $derived(columns.filter(({ treeOnly }) => !treeOnly || inTree));
+  const shareTotal = $derived(inTree ? scopeSize : (summary?.used_bytes ?? 0));
 
   function search(event) {
     event.preventDefault();
@@ -82,49 +94,60 @@
         ↑
       </button>
     {/if}
-    <span>{vm.location}</span>
+    <span title={vm.location}>{vm.location}</span>
   </div>
   <div class="table-scroll">
     <table>
       <thead>
         <tr>
-          <th>{t('fileName')}</th><th aria-sort={ascending ? 'ascending' : 'descending'}>
-            <button class="quiet" onclick={() => vm.toggleSort()}>
-              {t('size')} {ascending ? '↑' : '↓'}
-            </button>
-          </th>
+          {#each visibleColumns as { field, label } (field)}
+            <th aria-sort={vm.sort === field ? (vm.ascending ? 'ascending' : 'descending') : undefined}>
+              <button class="quiet" onclick={() => vm.sortBy(field)}>
+                {t(label)}{vm.sort === field ? (vm.ascending ? ' ↑' : ' ↓') : ''}
+              </button>
+            </th>
+          {/each}
         </tr>
       </thead>
       <tbody>
         {#each vm.shownRows as row}
           <tr class={{ selected: selectedPath === row.path }}>
-            <td>
-              <button
-                class="quiet"
-                title={row.path}
-                onclick={() => (vm.selectedPath = row.path)}
-                ondblclick={() => openDirectory(row)}
-                onkeydown={(event) => {
-                  if (event.key === 'Enter') openDirectory(row);
-                }}
-              >
-                {row.is_dir ? '▸ ' : ''}{vm.results
-                  ? row.path
-                  : basename(row.path)}
-              </button>
-            </td>
-            <td>{bytes(row.size)}</td>
+            {#each visibleColumns as { field } (field)}
+              {#if field === 'name'}
+                <td>
+                  <button
+                    class="quiet"
+                    title={row.path}
+                    onclick={() => (vm.selectedPath = row.path)}
+                    ondblclick={() => openDirectory(row)}
+                    onkeydown={(event) => {
+                      if (event.key === 'Enter') openDirectory(row);
+                    }}
+                  >
+                    {row.is_dir ? '▸ ' : ''}{vm.results ? row.path : basename(row.path)}
+                  </button>
+                </td>
+              {:else if field === 'share'}
+                <td class="numeric share" style:--share={(shareTotal ? Math.min(1, row.size / shareTotal) : 0) * 100 + '%'}>
+                  {percent(row.size, shareTotal)}
+                </td>
+              {:else}
+                <td class="numeric">
+                  {field === 'size' ? bytes(row.size) : number.format(field === 'items' ? row.files + row.folders : row[field])}
+                </td>
+              {/if}
+            {/each}
           </tr>
         {/each}
       </tbody>
     </table>
-    {#if vm.remaining > 0}
-      <button class="more" onclick={() => vm.showMore()}>
-        {t('showMore')} {vm.remaining}
-      </button>
-    {:else if scope && !vm.rows.length}
-      <p class="empty">{t('empty')}</p>
-    {/if}
+      {#if vm.remaining > 0}
+        <button class="more" onclick={() => vm.showMore()}>
+          {t('showMore')} {vm.remaining}
+        </button>
+      {:else if scope && !vm.rows.length}
+        <p class="empty">{t('empty')}</p>
+      {/if}
   </div>
   {#if scope && diskView === 'overview'}
     <DiskMap
@@ -133,12 +156,27 @@
       {busy}
       atRoot={vm.atRoot}
       {selectedPath}
-      selectTile={(row) => vm.selectTile(row)}
+      selectTile={(row, parent) => vm.selectTile(row, parent)}
     />
   {/if}
 </section>
 
 <style>
+  .share {
+    background: linear-gradient(90deg, #ff890029 var(--share), transparent var(--share));
+  }
+
+  td {
+    height: 26px;
+  }
+
+  .pathbar span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   form {
     display: flex;
     gap: 5px;
