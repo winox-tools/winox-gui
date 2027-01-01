@@ -10,6 +10,7 @@ pub struct VolumeTree {
 struct Node {
     row: DiskRow,
     children: Vec<usize>,
+    parent: usize,
     files: usize,
     folders: usize,
 }
@@ -63,6 +64,7 @@ impl VolumeTree {
         }
         self.nodes.push(Node {
             children: Vec::new(),
+            parent,
             files: usize::from(!row.is_dir),
             folders: 0,
             row,
@@ -110,8 +112,57 @@ impl VolumeTree {
             return Some(0);
         }
         self.nodes.iter().position(|node| {
-            Path::new(&node.row.path) == Path::new(path)
+            !node.row.path.is_empty() && Path::new(&node.row.path) == Path::new(path)
         })
+    }
+
+    pub fn rename_path(&mut self, path: &str, name: &str) {
+        let Some(index) = self.find(path).filter(|&index| index != 0) else {
+            return;
+        };
+        let old = self.nodes[index].row.path.clone();
+        let new = Path::new(&old).with_file_name(name);
+        let mut pending = vec![index];
+        while let Some(index) = pending.pop() {
+            let node = &mut self.nodes[index];
+            if let Some(suffix) = node.row.path.strip_prefix(&old) {
+                node.row.path = format!("{}{suffix}", new.display());
+            }
+            pending.extend(node.children.iter().copied());
+        }
+    }
+
+    pub fn remove_path(&mut self, path: &str) {
+        let Some(index) = self.find(path).filter(|&index| index != 0) else {
+            return;
+        };
+        let node = &self.nodes[index];
+        let (size, files, folders) = (
+            node.row.size,
+            node.files,
+            node.folders + usize::from(node.row.is_dir),
+        );
+        let mut parent = node.parent;
+        self.nodes[parent].children.retain(|&child| child != index);
+        self.files -= files as u64;
+        self.directories -= folders as u64;
+        loop {
+            let node = &mut self.nodes[parent];
+            node.row.size = node.row.size.saturating_sub(size);
+            node.files -= files;
+            node.folders -= folders;
+            if parent == 0 {
+                break;
+            }
+            parent = node.parent;
+        }
+
+        let mut pending = vec![index];
+        while let Some(index) = pending.pop() {
+            let node = &mut self.nodes[index];
+            pending.append(&mut node.children);
+            node.row.path = String::new();
+        }
     }
 
     pub fn rows_in(&self, index: usize) -> Vec<DiskRow> {
@@ -337,4 +388,40 @@ mod tests {
         assert_eq!(tiles.iter().map(|tile| tile.bytes).sum::<u64>(), 1_000_000);
     }
 
+    #[test]
+    fn updates_cached_tree_after_rename_and_removal() {
+        let row = |path: &str, size, is_dir| DiskRow {
+            path: path.into(),
+            size,
+            is_dir,
+        };
+        let mut tree = VolumeTree::from_rows(vec![
+            row("C:", 100, true),
+            row(r"C:\Users", 70, true),
+            row(r"C:\Users\Old", 60, true),
+            row(r"C:\Users\Old\data.bin", 60, false),
+            row(r"C:\Users\keep.txt", 10, false),
+            row(r"C:\other.txt", 30, false),
+        ]);
+
+        tree.rename_path(r"C:\Users\Old", "New");
+        assert!(tree.find(r"C:\Users\Old\data.bin").is_none());
+        assert!(tree.find(r"C:\Users\New\data.bin").is_some());
+        assert_eq!(tree.files, 3);
+
+        tree.remove_path(r"C:\Users\New");
+        let users = tree.find(r"C:\Users").unwrap();
+        assert_eq!(tree.row(users).size, 10);
+        assert_eq!(tree.rows_in(users).len(), 1);
+        assert!(tree.find(r"C:\Users\New\data.bin").is_none());
+        assert_eq!((tree.row(0).size, tree.files, tree.directories), (40, 2, 1));
+        assert_eq!(
+            tree.layout(0, 3.8)
+                .0
+                .iter()
+                .map(|tile| tile.bytes)
+                .sum::<u64>(),
+            40
+        );
+    }
 }

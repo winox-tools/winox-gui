@@ -1,3 +1,4 @@
+use super::Shared;
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsStr,
@@ -6,7 +7,7 @@ use std::{
     path::{Component, Path, Prefix},
     ptr::null,
 };
-use tauri::WebviewWindow;
+use tauri::{State, WebviewWindow};
 use windows_sys::Win32::{
     Storage::FileSystem::MoveFileExW,
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
@@ -71,7 +72,9 @@ pub async fn disk_file_action(
     action: FileAction,
     path: String,
     name: Option<String>,
+    state: State<'_, Shared>,
 ) -> Result<bool, String> {
+    let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         validate_path(Path::new(&path))?;
         let target = Path::new(&path);
@@ -89,6 +92,18 @@ pub async fn disk_file_action(
             FileAction::Rename => rename(target, name),
             FileAction::Recycle => recycle(target),
         }?;
+        if changed {
+            let mut workspace = shared.lock().map_err(|error| error.to_string())?;
+            if let Some((summary, tree)) = &mut workspace.volume {
+                match action {
+                    FileAction::Rename => tree.rename_path(&path, name),
+                    FileAction::Recycle => tree.remove_path(&path),
+                    _ => {}
+                }
+                let root = format!("{}\\", tree.row(0).path.trim_end_matches(['\\', '/']));
+                *summary = super::backend::volume_summary(&root, tree);
+            }
+        }
         Ok(changed)
     })
     .await

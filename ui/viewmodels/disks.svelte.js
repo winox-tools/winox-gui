@@ -149,8 +149,26 @@ export class Disks {
         changed = result;
       });
       if (changed) {
-        this.setVolume(null);
-        if (await this.scan() && folder && !this.isRootPath(folder)) await this.openFolder(folder);
+        const updatedPath = name ? path.slice(0, path.lastIndexOf('\\') + 1) + name : '';
+        if (this.results) {
+          this.results = this.results.flatMap((row) => {
+            if (row.path !== path && !row.path.startsWith(path + '\\')) return [row];
+            return updatedPath ? [{ ...row, path: updatedPath + row.path.slice(path.length) }] : [];
+          });
+        }
+        if (folder) {
+          const insideTarget = folder === path || folder.startsWith(path + '\\');
+          let refreshFolder = folder;
+          if (insideTarget) {
+            refreshFolder = updatedPath
+              ? updatedPath + folder.slice(path.length)
+              : path.slice(0, path.lastIndexOf('\\'));
+          }
+          await this.workspace.run({ action: 'folder', path: refreshFolder }, (data) => {
+            this.volume = data;
+          });
+        }
+        this.selectedPath = updatedPath;
       }
     } catch (error) {
       this.workspace.showError(error);

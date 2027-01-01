@@ -141,6 +141,14 @@ fn load_volume(
     if tree.root().is_none() {
         return Err("mftree вернула пустое дерево тома.".into());
     }
+    let summary = volume_summary(&root, &tree);
+    progress("Строим карту размеров…");
+    let rows = tree.rows_in(0);
+    let (tiles, regions) = tree.layout(0, 3.8);
+    Ok(Response::Volume(summary, tree, rows, tiles, regions))
+}
+
+pub fn volume_summary(root: &str, tree: &VolumeTree) -> DiskSummary {
     let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
     let (mut total, mut free) = (0, 0);
     let capacity = unsafe {
@@ -151,17 +159,13 @@ fn load_volume(
             &mut free,
         )
     } != 0;
-    let summary = DiskSummary {
+    DiskSummary {
         total_bytes: capacity.then_some(total),
         free_bytes: capacity.then_some(free),
         used_bytes: capacity.then_some(total.saturating_sub(free)),
         files: tree.files,
         directories: tree.directories,
-    };
-    progress("Строим карту размеров…");
-    let rows = tree.rows_in(0);
-    let (tiles, regions) = tree.layout(0, 3.8);
-    Ok(Response::Volume(summary, tree, rows, tiles, regions))
+    }
 }
 
 fn disk_report<T>(
