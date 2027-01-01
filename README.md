@@ -4,19 +4,18 @@ A shared UI library and desktop runtime for Winox utilities, built with [Tauri](
 
 | Application | Utility |
 |---|---|
-| `winox-mftree` | NTFS disk analysis |
-| `winox-uninst` | Installed applications and leftover cleanup |
+| [Winox Tree](https://github.com/winox-tools/mftree/releases/latest) | NTFS disk analysis |
+| [Winox Cleaner](https://github.com/winox-tools/uninst/releases/latest) | Installed applications and leftover cleanup |
 
 ## Features
 
 - Downloads and runs portable releases on demand, then removes the temporary files
-- Detects locally installed Winox modules and uses them when available
+- Runs offline when the matching CLI executable is beside the desktop app
 - Shows NTFS capacity, ranked files and folders, and an interactive size treemap
 - Browses folders, searches by name, and groups possible duplicate files by size
 - Lists installed Windows applications with search, sizes, and an app details pane
 - Runs the selected app's uninstaller and reviews leftover files and registry entries
 - Quarantines selected leftovers and restores earlier quarantine sessions
-- Removes individual modules after confirmation
 
 ## Requirements
 
@@ -27,7 +26,14 @@ A shared UI library and desktop runtime for Winox utilities, built with [Tauri](
 
 ## Run
 
-Select an action to download the utility's pinned release ZIP from GitHub. Winox checks the archive against the published SHA-256 checksum, runs the executable in a temporary directory, and removes that directory when the command exits. Portable actions require an internet connection.
+| Application | Windows x64 executable | Offline ZIP |
+|---|---|---|
+| Winox Tree | [winox-tree.exe](https://github.com/winox-tools/mftree/releases/latest/download/winox-tree.exe) | [winox-tree-windows-x64.zip](https://github.com/winox-tools/mftree/releases/latest/download/winox-tree-windows-x64.zip) |
+| Winox Cleaner | [winox-cleaner.exe](https://github.com/winox-tools/uninst/releases/latest/download/winox-cleaner.exe) | [winox-cleaner-windows-x64.zip](https://github.com/winox-tools/uninst/releases/latest/download/winox-cleaner-windows-x64.zip) |
+
+Launch the downloaded executable directly. The desktop app uses the matching CLI beside it when available. Otherwise, it downloads the pinned CLI ZIP, verifies its SHA-256 checksum, and runs it from a temporary directory. Extract the offline ZIP and keep the two executables together to run without network access.
+
+New desktop downloads are published in each utility's repository. This repository contains the shared source and build scripts.
 
 ## Usage
 

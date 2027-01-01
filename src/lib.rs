@@ -99,8 +99,9 @@ impl Module {
         let powershell = system_directory.join("WindowsPowerShell/v1.0/powershell.exe");
         let temporary = tempfile::Builder::new().prefix("winox-").tempdir()?;
         let archive = format!("{}-x86_64-pc-windows.zip", self.id);
+        let tag = option_env!("WINOX_CLI_RELEASE_TAG").unwrap_or("gui-v0.3.0");
         let url = format!(
-            "https://github.com/winox-tools/{}/releases/download/v0.1.0/{archive}",
+            "https://github.com/winox-tools/{}/releases/download/{tag}/{archive}",
             self.id
         );
         let executable = temporary
@@ -132,7 +133,7 @@ impl Module {
                     .unwrap_or("Не удалось скачать или распаковать архив.")
             };
             return Err(io::Error::other(format!(
-                "{reason} Для работы без сети положите {}.exe рядом с winox-gui.exe.",
+                "{reason} Для работы без сети положите {}.exe рядом с приложением Winox.",
                 self.id
             )));
         }

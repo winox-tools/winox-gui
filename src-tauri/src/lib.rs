@@ -103,9 +103,6 @@ fn installed() -> Result<Vec<Module>, String> {
 
 fn module_for(product: Product) -> Result<Module, String> {
     let id = product.module_id();
-    if let Some(module) = installed()?.into_iter().find(|module| module.id() == id) {
-        return Ok(module);
-    }
     let portable = std::env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(portable_modules_beside))

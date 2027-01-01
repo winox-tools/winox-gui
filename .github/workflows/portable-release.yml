@@ -1,0 +1,121 @@
+name: Publish affected Winox desktop
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    concurrency:
+      group: winox-portable-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      UTILITY: ${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: utility
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          repository: winox-tools/winox-gui
+          ref: main
+          path: gui
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Determine whether to build
+        id: impact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $guiSha = git -C gui rev-parse HEAD
+          $cliSha = git -C utility rev-parse HEAD
+          $releases = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName,isDraft | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
+          $last = $releases | Where-Object { !$_.isDraft -and $_.tagName -like 'gui-v*' } | Select-Object -First 1
+          $oldGui = ''
+          $oldCli = ''
+          if ($last) {
+            $notes = gh release view $last.tagName --repo $env:GITHUB_REPOSITORY --json body --jq .body | Out-String
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the previous GUI release' }
+            if ($notes -match '<!-- winox-gui: ([a-f0-9]{40}) -->') { $oldGui = $Matches[1] }
+            if ($notes -match '<!-- winox-cli: ([a-f0-9]{40}) -->') { $oldCli = $Matches[1] }
+          }
+          Push-Location gui
+          try {
+            $affected = node scripts/release-impact.mjs $env:UTILITY "--before=$oldGui" $guiSha
+            if ($LASTEXITCODE -ne 0) { throw 'Could not determine GUI dependencies' }
+            $version = (Get-Content "src-tauri/apps/winox-$env:UTILITY/tauri.conf.json" -Raw | ConvertFrom-Json).version
+          } finally {
+            Pop-Location
+          }
+          $cliChanged = $true
+          if ($oldCli) {
+            $cliFiles = @(git -C utility diff --name-only $oldCli $cliSha -- src Cargo.toml Cargo.lock build.rs)
+            if ($LASTEXITCODE -ne 0) { throw 'Could not determine CLI changes' }
+            $cliChanged = $cliFiles.Count -gt 0
+          }
+          if ($affected -ne 'true' -and !$cliChanged) { return }
+          $tag = "gui-v$version-$($guiSha.Substring(0, 10))-$($cliSha.Substring(0, 10))"
+          "WINOX_CLI_RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          "WINOX_GUI_SHA=$guiSha" >> $env:GITHUB_ENV
+          "WINOX_CLI_SHA=$cliSha" >> $env:GITHUB_ENV
+          "WINOX_GUI_VERSION=$version" >> $env:GITHUB_ENV
+          'build=true' >> $env:GITHUB_OUTPUT
+
+      - name: Build and test the CLI
+        if: steps.impact.outputs.build == 'true'
+        working-directory: utility
+        run: |
+          cargo test --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked
+
+      - name: Build the portable desktop app
+        if: steps.impact.outputs.build == 'true'
+        working-directory: gui
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run "build:$env:UTILITY"
+
+      - name: Package and publish
+        if: steps.impact.outputs.build == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $title = @{ mftree = 'Winox Tree'; uninst = 'Winox Cleaner' }[$env:UTILITY]
+          $app = @{ mftree = 'winox-tree'; uninst = 'winox-cleaner' }[$env:UTILITY]
+          ./gui/scripts/package-portable.ps1 -Utility $env:UTILITY `
+            -GuiExe "gui/src-tauri/target/release/winox-$env:UTILITY.exe" `
+            -CliExe "utility/target/release/$env:UTILITY.exe" `
+            -OutputDirectory dist
+
+          @"
+          Portable Windows x64 release of $title.
+
+          - $app.exe downloads the matching CLI when needed.
+          - $app-windows-x64.zip includes the desktop executable and its CLI for offline use.
+          - $env:UTILITY-x86_64-pc-windows.zip contains only the CLI.
+
+          [Desktop source](https://github.com/winox-tools/winox-gui/commit/$env:WINOX_GUI_SHA)
+          [CLI source](https://github.com/$env:GITHUB_REPOSITORY/commit/$env:WINOX_CLI_SHA)
+
+          <!-- winox-gui: $env:WINOX_GUI_SHA -->
+          <!-- winox-cli: $env:WINOX_CLI_SHA -->
+          "@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+
+          $assets = (Get-ChildItem -LiteralPath dist -File).FullName
+          gh release create $env:WINOX_CLI_RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY `
+            --target $env:WINOX_CLI_SHA --title "$title $env:WINOX_GUI_VERSION" --notes-file release-notes.md --latest

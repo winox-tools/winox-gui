@@ -162,7 +162,7 @@ export function backendMessage(message) {
     translated = translated.replace(ru, en);
   }
   return translated.replace(
-    /Для работы без сети положите (.+?\.exe) рядом с winox-gui\.exe\./,
+    /Для работы без сети положите (.+?\.exe) рядом с приложением Winox\./,
     'To work offline, place $1 next to the Winox executable.',
   );
 }
