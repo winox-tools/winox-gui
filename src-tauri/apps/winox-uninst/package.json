@@ -1,0 +1,12 @@
+{
+  "version": "0.3.0",
+  "type": "module",
+  "name": "winox-uninst",
+  "scripts": {
+    "build": "tauri build --no-bundle",
+    "ui:build": "vite build --config ../../../vite.config.js",
+    "dev": "tauri dev",
+    "ui:dev": "vite --config ../../../vite.config.js --port 1420"
+  },
+  "private": true
+}

@@ -1,7 +1,6 @@
 import { winox } from '../model/winox.js';
 
 export class Workspace {
-  page = $state('disk');
   configuration = $state({ drives: [], modules: [] });
   status = $state('Загрузка…');
   ready = $state(false);

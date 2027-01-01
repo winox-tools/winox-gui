@@ -4060,6 +4060,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "winox-mftree"
+version = "0.3.0"
+dependencies = [
+ "tauri",
+ "tauri-build",
+ "winox-tauri",
+]
+
+[[package]]
 name = "winox-tauri"
 version = "0.3.0"
 dependencies = [
@@ -4069,11 +4078,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
- "tauri-build",
  "tauri-plugin-single-instance",
  "tempfile",
  "windows-sys 0.61.2",
  "winox-gui",
+]
+
+[[package]]
+name = "winox-uninst"
+version = "0.3.0"
+dependencies = [
+ "tauri",
+ "tauri-build",
+ "winox-tauri",
 ]
 
 [[package]]

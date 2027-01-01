@@ -1,0 +1,14 @@
+{
+  "name": "@winox/ui",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./MftreeApp.svelte": "./MftreeApp.svelte",
+    "./UninstApp.svelte": "./UninstApp.svelte",
+    "./style.css": "./style.css"
+  },
+  "peerDependencies": {
+    "svelte": "^5.0.0"
+  }
+}

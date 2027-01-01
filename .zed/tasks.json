@@ -1,1 +1,22 @@
-[{"label":"Winox: run Tauri","command":"npm","args":["run","dev"],"cwd":"$ZED_WORKTREE_ROOT","use_new_terminal":true}]
+[
+  {
+    "label": "Winox: run uninst",
+    "command": "npm",
+    "args": [
+      "run",
+      "dev:uninst"
+    ],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true
+  },
+  {
+    "label": "Winox: run mftree",
+    "command": "npm",
+    "args": [
+      "run",
+      "dev:mftree"
+    ],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true
+  }
+]

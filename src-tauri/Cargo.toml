@@ -1,11 +1,11 @@
+[workspace]
+members = ["apps/winox-uninst", "apps/winox-mftree"]
+resolver = "3"
 [package]
 name = "winox-tauri"
 version = "0.3.0"
 edition = "2024"
 publish = false
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
 
 [dependencies]
 base64 = "0.23"
@@ -26,7 +26,3 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-
-[[bin]]
-name = "winox-gui"
-path = "src/main.rs"

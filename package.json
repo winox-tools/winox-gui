@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build --no-bundle",
-    "ui:dev": "vite",
-    "ui:build": "vite build"
+    "dev:uninst": "npm --prefix src-tauri/apps/winox-uninst run dev",
+    "dev:mftree": "npm --prefix src-tauri/apps/winox-mftree run dev",
+    "build:uninst": "npm --prefix src-tauri/apps/winox-uninst run build",
+    "build:mftree": "npm --prefix src-tauri/apps/winox-mftree run build",
+    "ui:build": "npm --prefix src-tauri/apps/winox-uninst run ui:build && npm --prefix src-tauri/apps/winox-mftree run ui:build"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^6.0.0",

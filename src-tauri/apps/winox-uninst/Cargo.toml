@@ -1,0 +1,12 @@
+[package]
+name = "winox-uninst"
+version = "0.3.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+winox-tauri = { path = "../.." }

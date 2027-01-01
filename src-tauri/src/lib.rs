@@ -1,5 +1,3 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 extern crate winox_core as winox_gui;
 
 mod app_icons;
@@ -25,6 +23,31 @@ struct Workspace {
 }
 
 type Shared = Arc<Mutex<Workspace>>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Product {
+    Mftree,
+    Uninst,
+}
+
+impl Product {
+    fn module_id(self) -> &'static str {
+        match self {
+            Self::Mftree => "mftree",
+            Self::Uninst => "uninst",
+        }
+    }
+
+    fn allows(self, action: &Action) -> bool {
+        match action {
+            Action::Volume { .. } | Action::DiskRows { .. } | Action::Folder { .. } => {
+                self == Self::Mftree
+            }
+            Action::RemoveModule { id } => id == self.module_id(),
+            _ => self == Self::Uninst,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -76,18 +99,19 @@ fn installed() -> Result<Vec<Module>, String> {
         .map_err(|error| error.to_string())
 }
 
-fn modules() -> Result<Vec<Module>, String> {
-    let mut list = installed()?;
+fn module_for(product: Product) -> Result<Module, String> {
+    let id = product.module_id();
+    if let Some(module) = installed()?.into_iter().find(|module| module.id() == id) {
+        return Ok(module);
+    }
     let portable = std::env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(portable_modules_beside))
         .unwrap_or_else(portable_modules);
-    for module in portable {
-        if !list.iter().any(|entry| entry.id() == module.id()) {
-            list.push(module);
-        }
-    }
-    Ok(list)
+    portable
+        .into_iter()
+        .find(|module| module.id() == id)
+        .ok_or_else(|| "Модуль недоступен.".to_owned())
 }
 
 fn drives() -> Vec<String> {
@@ -99,14 +123,16 @@ fn drives() -> Vec<String> {
 }
 
 #[tauri::command]
-fn initialize() -> Result<Value, String> {
-    let modules: Vec<_> = modules()?.iter().map(|module| {
-        json!({"id": module.id(), "installed": module.is_installed(), "description": module.description()})
-    }).collect();
+fn initialize(product: State<'_, Product>) -> Result<Value, String> {
+    configuration(*product)
+}
+
+fn configuration(product: Product) -> Result<Value, String> {
+    let module = module_for(product)?;
     Ok(json!({
-        "drives": drives(),
+        "drives": if product == Product::Mftree { drives() } else { Vec::new() },
         "systemDrive": std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()),
-        "modules": modules,
+        "modules": [{"id": module.id(), "installed": module.is_installed(), "description": module.description()}],
     }))
 }
 
@@ -144,35 +170,39 @@ async fn execute(
     action: Action,
     app: tauri::AppHandle,
     state: State<'_, Shared>,
+    product: State<'_, Product>,
 ) -> Result<Value, String> {
+    let product = *product;
+    if !product.allows(&action) {
+        return Err("Действие недоступно в этом приложении Winox.".into());
+    }
     let shared = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || perform(action, &app, &shared))
+    tauri::async_runtime::spawn_blocking(move || perform(action, &app, &shared, product))
         .await
         .map_err(|error| error.to_string())?
 }
 
-fn perform(action: Action, app: &tauri::AppHandle, shared: &Shared) -> Result<Value, String> {
+fn perform(
+    action: Action,
+    app: &tauri::AppHandle,
+    shared: &Shared,
+    product: Product,
+) -> Result<Value, String> {
     let mut workspace = shared
         .try_lock()
         .map_err(|_| "Дождитесь завершения текущей операции.")?;
-    let (id, request) = match action {
-        Action::Volume { drive } => (
-            "mftree",
-            disk_request(drive, DiskView::Overview, String::new())?,
-        ),
-        Action::DiskRows { drive, view, value } => (
-            "mftree",
-            disk_request(
-                drive,
-                match view {
-                    RowsView::Files => DiskView::Files,
-                    RowsView::Folders => DiskView::Folders,
-                    RowsView::Search => DiskView::Search,
-                    RowsView::Duplicates => DiskView::Duplicates,
-                },
-                value,
-            )?,
-        ),
+    let request = match action {
+        Action::Volume { drive } => disk_request(drive, DiskView::Overview, String::new())?,
+        Action::DiskRows { drive, view, value } => disk_request(
+            drive,
+            match view {
+                RowsView::Files => DiskView::Files,
+                RowsView::Folders => DiskView::Folders,
+                RowsView::Search => DiskView::Search,
+                RowsView::Duplicates => DiskView::Duplicates,
+            },
+            value,
+        )?,
         Action::Folder { path } => {
             let (summary, tree) = workspace
                 .volume
@@ -182,36 +212,31 @@ fn perform(action: Action, app: &tauri::AppHandle, shared: &Shared) -> Result<Va
                 .find(&path)
                 .filter(|&index| tree.row(index).is_dir)
                 .ok_or("Папка отсутствует в дереве тома.")?;
+            let tiles = tree.map(index, 2.3);
             return Ok(
-                json!({"summary": summary, "scope": scope(tree, index, tree.rows_in(index), tree.map(index, 2.3))}),
+                json!({"summary": summary, "scope": scope(tree, index, tree.rows_in(index), tiles)}),
             );
         }
-        Action::Apps => ("uninst", Request::Apps { sizes: false }),
-        Action::ForceRemovalPlan { key } => (
-            "uninst",
-            Request::Scan {
-                key,
-                mode: "moderate",
-                post: true,
-            },
-        ),
-        Action::Uninstall { key } => ("uninst", Request::Uninstall(key)),
+        Action::Apps => Request::Apps { sizes: false },
+        Action::ForceRemovalPlan { key } => Request::Scan {
+            key,
+            mode: "moderate",
+            post: true,
+        },
+        Action::Uninstall { key } => Request::Uninstall(key),
         Action::Clean { session, ids }
             if token(&session) && !ids.is_empty() && ids.iter().all(|id| token(id)) =>
         {
-            (
-                "uninst",
-                Request::Clean {
-                    session,
-                    items: ids.join(","),
-                },
-            )
+            Request::Clean {
+                session,
+                items: ids.join(","),
+            }
         }
-        Action::Restore { session } if token(&session) => ("uninst", Request::Restore(session)),
+        Action::Restore { session } if token(&session) => Request::Restore(session),
         Action::Clean { .. } | Action::Restore { .. } => {
             return Err("Некорректный идентификатор операции.".into());
         }
-        Action::Orphans => ("uninst", Request::Orphans),
+        Action::Orphans => Request::Orphans,
         Action::Quarantine => return Ok(json!(backend::quarantine_sessions())),
         Action::RemoveModule { id } => {
             let module = installed()?
@@ -219,13 +244,10 @@ fn perform(action: Action, app: &tauri::AppHandle, shared: &Shared) -> Result<Va
                 .find(|module| module.id() == id)
                 .ok_or("Модуль не установлен.")?;
             module.remove().map_err(|error| error.to_string())?;
-            return initialize();
+            return configuration(product);
         }
     };
-    let module = modules()?
-        .into_iter()
-        .find(|module| module.id() == id)
-        .ok_or("Модуль недоступен.")?;
+    let module = module_for(product)?;
     let progress = |status| {
         let _ = app.emit("work-progress", status);
     };
@@ -271,10 +293,7 @@ fn perform(action: Action, app: &tauri::AppHandle, shared: &Shared) -> Result<Va
 #[tauri::command]
 async fn application_sizes(refresh: bool) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let module = modules()?
-            .into_iter()
-            .find(|module| module.id() == "uninst")
-            .ok_or("Модуль uninst недоступен.")?;
+        let module = module_for(Product::Uninst)?;
         let apps = backend::list_apps(&module, true, refresh)?;
         let entries: Vec<_> = apps
             .iter()
@@ -327,11 +346,11 @@ fn set_taskbar_icon(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-fn main() {
+pub fn run(context: tauri::Context<tauri::Wry>, product: Product) -> tauri::Result<()> {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check-launch")) {
-        return;
+        return Ok(());
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -345,13 +364,19 @@ fn main() {
             Ok(())
         })
         .manage(Shared::default())
-        .manage(IconSources::default())
-        .invoke_handler(tauri::generate_handler![
-            initialize,
-            execute,
-            application_icons,
-            application_sizes
-        ])
-        .run(tauri::generate_context!())
-        .expect("Winox could not start");
+        .manage(product);
+    let builder = match product {
+        Product::Mftree => builder.invoke_handler(tauri::generate_handler![initialize, execute]),
+        Product::Uninst => {
+            builder
+                .manage(IconSources::default())
+                .invoke_handler(tauri::generate_handler![
+                    initialize,
+                    execute,
+                    application_icons,
+                    application_sizes
+                ])
+        }
+    };
+    builder.run(context)
 }
