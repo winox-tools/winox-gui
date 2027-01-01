@@ -1,6 +1,11 @@
 # winox-gui
 
-A modular Windows desktop app for Winox utilities, built with [Tauri](https://v2.tauri.app/) and [Svelte](https://svelte.dev/). Run `mftree` and `uninst` on demand from their portable releases.
+A shared UI library and desktop runtime for Winox utilities, built with [Tauri](https://v2.tauri.app/) and [Svelte](https://svelte.dev/).
+
+| Application | Utility |
+|---|---|
+| `winox-mftree` | NTFS disk analysis |
+| `winox-uninst` | Installed applications and leftover cleanup |
 
 ## Features
 
@@ -38,12 +43,15 @@ Open the applications view and select a row to inspect the publisher, version, p
 
 ```powershell
 npm ci
-npm run dev
+npm run dev:uninst
+npm run dev:mftree
 ```
 
-Tauri starts Vite on `127.0.0.1:1420` and opens the Windows desktop app. Zed includes a **Winox: run Tauri** task. To use local utilities, place `mftree.exe` and `uninst.exe` beside `src-tauri\target\debug\winox-gui.exe`.
+Start the development commands in separate terminals to open both apps. The Vite ports are `1420` for uninst and `1421` for mftree. Zed includes a run task for each app.
 
-Run `npm run build` to build the portable Tauri executable at `src-tauri\target\release\winox-gui.exe`.
+Use `npm run build:uninst` and `npm run build:mftree` to build the respective executables in `src-tauri\target\release`. For offline use, place the matching utility beside the app: `uninst.exe` next to `winox-uninst.exe`, or `mftree.exe` next to `winox-mftree.exe`. Development builds use `src-tauri\target\debug`.
+
+The packages in `src-tauri/apps` use the Svelte screens and shared components exported by `@winox/ui` in `ui/`. Each app uses the `winox-tauri` runtime with its own window, instance identity, and utility commands. The root Cargo manifest builds the Rust library by default.
 
 ## License
 
