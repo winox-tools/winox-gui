@@ -1,6 +1,6 @@
 {
   "productName": "Winox Cleaner",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "identifier": "tools.winox.uninst",
   "build": {
     "frontendDist": "../../../dist/winox-uninst",

@@ -40,23 +40,33 @@ jobs:
         run: |
           $guiSha = git -C gui rev-parse HEAD
           $cliSha = git -C utility rev-parse HEAD
-          $releases = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName,isDraft | ConvertFrom-Json
+          $releases = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName,isDraft,isPrerelease,publishedAt | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
-          $last = $releases | Where-Object { !$_.isDraft -and $_.tagName -like 'gui-v*' } | Select-Object -First 1
+          $published = foreach ($release in $releases) {
+            if (!$release.isDraft -and !$release.isPrerelease -and
+                $release.tagName -match '^gui-v([0-9]+\.[0-9]+\.[0-9]+)(?:-[0-9a-f]{10}-[0-9a-f]{10})?$') {
+              [pscustomobject]@{
+                Tag = $release.tagName
+                Version = [version]$Matches[1]
+                PublishedAt = $release.publishedAt
+              }
+            }
+          }
+          $last = $published | Sort-Object Version, PublishedAt -Descending | Select-Object -First 1
           $oldGui = ''
           $oldCli = ''
           if ($last) {
-            $notes = gh release view $last.tagName --repo $env:GITHUB_REPOSITORY --json body --jq .body | Out-String
+            $notes = gh release view $last.Tag --repo $env:GITHUB_REPOSITORY --json body --jq .body | Out-String
             if ($LASTEXITCODE -ne 0) { throw 'Could not read the previous GUI release' }
             if ($notes -match '<!-- winox-gui: ([a-f0-9]{40}) -->') { $oldGui = $Matches[1] }
-            $oldCli = git -C utility rev-parse "refs/tags/$($last.tagName)^{commit}"
+            $oldCli = git -C utility rev-parse "refs/tags/$($last.Tag)^{commit}"
             if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the CLI release tag' }
           }
           Push-Location gui
           try {
             $affected = node scripts/release-impact.mjs $env:UTILITY "--before=$oldGui" $guiSha
             if ($LASTEXITCODE -ne 0) { throw 'Could not determine GUI dependencies' }
-            $version = (Get-Content "src-tauri/apps/winox-$env:UTILITY/tauri.conf.json" -Raw | ConvertFrom-Json).version
+            $version = [version](Get-Content "src-tauri/apps/winox-$env:UTILITY/tauri.conf.json" -Raw | ConvertFrom-Json).version
           } finally {
             Pop-Location
           }
@@ -67,7 +77,10 @@ jobs:
             $cliChanged = $cliFiles.Count -gt 0
           }
           if ($affected -ne 'true' -and !$cliChanged) { return }
-          $tag = "gui-v$version-$($guiSha.Substring(0, 10))-$($cliSha.Substring(0, 10))"
+          if ($last -and $version -le $last.Version) {
+            $version = [version]::new($last.Version.Major, $last.Version.Minor, ($last.Version.Build + 1))
+          }
+          $tag = "gui-v$version"
           "WINOX_CLI_RELEASE_TAG=$tag" >> $env:GITHUB_ENV
           "WINOX_GUI_SHA=$guiSha" >> $env:GITHUB_ENV
           "WINOX_CLI_SHA=$cliSha" >> $env:GITHUB_ENV
@@ -92,6 +105,10 @@ jobs:
         run: |
           npm ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $configPath = "src-tauri/apps/winox-$env:UTILITY/tauri.conf.json"
+          $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+          $config.version = $env:WINOX_GUI_VERSION
+          $config | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $configPath -Encoding utf8
           npm run "build:$env:UTILITY"
 
       - name: Package and publish
