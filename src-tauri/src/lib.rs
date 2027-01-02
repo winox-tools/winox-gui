@@ -75,6 +75,8 @@ enum Action {
     Clean {
         session: String,
         ids: Vec<String>,
+        #[serde(default)]
+        permanent: bool,
     },
     Restore {
         session: String,
@@ -240,12 +242,13 @@ fn perform(
             post: true,
         },
         Action::Uninstall { key } => Request::Uninstall(key),
-        Action::Clean { session, ids }
+        Action::Clean { session, ids, permanent }
             if token(&session) && !ids.is_empty() && ids.iter().all(|id| token(id)) =>
         {
             Request::Clean {
                 session,
                 items: ids.join(","),
+                permanent,
             }
         }
         Action::Restore { session } if token(&session) => Request::Restore(session),

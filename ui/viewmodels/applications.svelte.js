@@ -126,7 +126,11 @@ export class Applications {
     return this.workspace.run(
       { action: 'force_removal_plan', key: app.registry_key },
       (scan) => {
-        this.checked = {};
+        this.checked = Object.fromEntries(
+          scan.items
+            .filter((item) => item.removable && !item.blocked)
+            .map((item) => [item.id, true]),
+        );
         this.dialogs.show({
           kind: 'force-removal',
           title: 'forceRemoval',
@@ -202,18 +206,18 @@ export class Applications {
     }
   }
 
-  async clean(scan) {
+  async clean(scan, permanent = false) {
     const ids = this.selectedIds;
     const previous = this.dialogs.current;
     const accepted = await this.dialogs.ask(
-      'toQuarantine',
-      'selectedCount',
-      'move',
+      permanent ? 'deleteWithoutRestore' : 'toQuarantine',
+      permanent ? 'permanentRemovalPrompt' : 'selectedCount',
+      permanent ? 'deleteWithoutRestore' : 'move',
       { count: ids.length },
     );
     if (accepted) {
       const complete = await this.workspace.run(
-        { action: 'clean', session: scan.session, ids },
+        { action: 'clean', session: scan.session, ids, permanent },
         (items) => this.showReport(items),
       );
       if (complete) await this.load();

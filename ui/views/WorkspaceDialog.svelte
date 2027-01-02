@@ -114,6 +114,15 @@
           >
             {t('toQuarantine')} ({apps.selectedIds.length})
           </button>
+          {#if modal.kind === 'force-removal'}
+            <button
+              class="danger"
+              disabled={busy || !apps.selectedIds.length}
+              onclick={() => apps.clean(scan, true)}
+            >
+              {t('deleteWithoutRestore')}
+            </button>
+          {/if}
         {/if}
       </footer>
     </article>

@@ -32,6 +32,7 @@ pub enum Request {
     Clean {
         session: String,
         items: String,
+        permanent: bool,
     },
     Restore(String),
     Orphans,
@@ -45,6 +46,7 @@ impl Request {
             Self::Apps { .. } => "Читаем список приложений…",
             Self::Scan { .. } => "Ищем остатки приложения…",
             Self::Uninstall(_) => "Ожидаем завершения деинсталлятора…",
+            Self::Clean { permanent: true, .. } => "Удаляем выбранные элементы без восстановления…",
             Self::Clean { .. } => "Перемещаем выбранные элементы в карантин…",
             Self::Restore(_) => "Восстанавливаем элементы из карантина…",
             Self::Orphans => "Ищем папки без связанного приложения…",
@@ -103,11 +105,12 @@ impl Request {
             Self::Uninstall(key) => {
                 decode(module, &["uninstall", "--json", "--", key]).map(Response::Uninstalled)
             }
-            Self::Clean { session, items } => {
-                let report = clean_report(
-                    module,
-                    &["clean", session, "--items", items, "--yes", "--json"],
-                )?;
+            Self::Clean { session, items, permanent } => {
+                let mut args = vec!["clean", session, "--items", items, "--yes", "--json"];
+                if *permanent {
+                    args.push("--permanent-all");
+                }
+                let report = clean_report(module, &args)?;
                 Ok(Response::Report(report.removed))
             }
             Self::Restore(session) => {
