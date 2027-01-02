@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          repository: winox-tools/winox-gui
+          repository: winox-tools/gui
           ref: main
           path: gui
           fetch-depth: 0
@@ -114,7 +114,7 @@ jobs:
           - $app-windows-x64.zip includes the desktop executable and its CLI for offline use.
           - $env:UTILITY-x86_64-pc-windows.zip contains only the CLI.
 
-          [Desktop source](https://github.com/winox-tools/winox-gui/commit/$env:WINOX_GUI_SHA)
+          [Desktop source](https://github.com/winox-tools/gui/commit/$env:WINOX_GUI_SHA)
           [CLI source](https://github.com/$env:GITHUB_REPOSITORY/commit/$env:WINOX_CLI_SHA)
 
           <!-- winox-gui: $env:WINOX_GUI_SHA -->
